@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ระบบเฝ้าระวังผู้ป่วยจากภาวะ PM2.5 และโมเดลปัวซง</title>
+    <title>ระบบเฝ้าระวังผู้ป่วยจากภาวะ PM2.5 และโมเดล Quasi-Poisson GLM</title>
     <!-- Google Fonts: Chakra Petch -->
     <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- Chart.js สำหรับกราฟแสดงผล -->
@@ -14,6 +14,7 @@
     <style>
         :root {
             --primary: #0284c7;
+            --primary-dark: #0369a1;
             --primary-light: #e0f2fe;
             --text-main: #1e293b;
             --text-muted: #64748b;
@@ -25,6 +26,7 @@
             --success: #10b981;
             --info: #0ea5e9;
             --purple: #8b5cf6;
+            --indigo: #4f46e5;
         }
 
         * {
@@ -38,9 +40,41 @@
             background-color: var(--bg-body);
             color: var(--text-main);
             font-family: 'Chakra Petch', sans-serif;
-            padding: 24px;
+            padding: 20px;
             max-width: 1400px;
             margin: 0 auto;
+            overflow-x: hidden;
+        }
+
+        @media (max-width: 640px) {
+            body { padding: 12px; }
+        }
+
+        /* Toast notification (แทน alert()) */
+        #toastBanner {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            max-width: 380px;
+            padding: 12px 16px;
+            border-radius: 12px;
+            background: #1e293b;
+            color: #fff;
+            font-size: 13px;
+            font-weight: 500;
+            box-shadow: 0 10px 25px rgba(15, 23, 42, 0.2);
+            display: none;
+            align-items: center;
+            gap: 10px;
+            z-index: 10000;
+            animation: slideIn 0.25s ease;
+        }
+        #toastBanner.toast-error { background: #dc2626; }
+        #toastBanner.toast-warning { background: #d97706; }
+        #toastBanner.toast-info { background: #0284c7; }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
         }
 
         header {
@@ -51,10 +85,10 @@
             background: var(--bg-card);
             padding: 20px 24px;
             border-radius: 16px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.03);
             border: 1px solid var(--border-color);
             flex-wrap: wrap;
-            gap: 20px;
+            gap: 16px;
         }
 
         .header-left {
@@ -62,12 +96,13 @@
             justify-content: space-between;
             align-items: center;
             width: 100%;
-            margin-bottom: 12px;
+            gap: 12px;
+            flex-wrap: wrap;
         }
 
         .header-title h1 {
             font-size: 20px;
-            font-weight: 600;
+            font-weight: 700;
             color: var(--text-main);
             margin-bottom: 4px;
         }
@@ -77,7 +112,6 @@
             color: var(--text-muted);
         }
 
-        /* ปุ่ม Workspace */
         .btn-workspace {
             display: inline-flex;
             align-items: center;
@@ -97,7 +131,7 @@
             background: #f1f5f9;
             color: var(--text-main);
         }
-        
+
         .btn-workspace svg {
             width: 16px;
             height: 16px;
@@ -120,6 +154,7 @@
             padding: 10px 14px;
             border-radius: 12px;
             border: 1px solid var(--border-color);
+            flex-wrap: wrap;
         }
 
         .filter-section-title {
@@ -150,6 +185,7 @@
             outline: none;
             background: #fff;
             color: var(--text-main);
+            cursor: pointer;
         }
 
         .btn-filter {
@@ -159,7 +195,7 @@
             padding: 0 20px;
             border-radius: 10px;
             cursor: pointer;
-            font-weight: 500;
+            font-weight: 600;
             font-size: 13px;
             height: 43px;
             transition: background 0.2s;
@@ -168,9 +204,7 @@
             gap: 8px;
         }
 
-        .btn-filter:hover {
-            background: #0369a1;
-        }
+        .btn-filter:hover { background: var(--primary-dark); }
 
         .kpi-main-grid {
             display: grid;
@@ -186,24 +220,27 @@
             margin-bottom: 24px;
         }
 
+        .diag-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+
         @media (max-width: 1024px) {
-            .kpi-main-grid {
-                grid-template-columns: 1fr;
-            }
-            .disease-grid {
-                grid-template-columns: repeat(2, 1fr);
-            }
+            .kpi-main-grid { grid-template-columns: 1fr; }
+            .disease-grid { grid-template-columns: repeat(2, 1fr); }
+            .diag-grid { grid-template-columns: repeat(2, 1fr); }
         }
 
         @media (max-width: 640px) {
-            .disease-grid {
-                grid-template-columns: 1fr;
-            }
+            .disease-grid { grid-template-columns: 1fr; }
+            .diag-grid { grid-template-columns: 1fr; }
         }
 
         .kpi-card {
             background: var(--bg-card);
-            padding: 22px;
+            padding: 20px 22px;
             border-radius: 16px;
             border: 1px solid var(--border-color);
             box-shadow: 0 1px 3px rgba(0,0,0,0.02);
@@ -212,7 +249,7 @@
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            min-height: 125px;
+            min-height: 120px;
         }
 
         .kpi-card::after {
@@ -231,10 +268,9 @@
         .kpi-title {
             font-size: 12px;
             color: var(--text-muted);
-            font-weight: 500;
+            font-weight: 600;
             margin-bottom: 4px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
+            letter-spacing: 0.3px;
         }
 
         .kpi-subtitle {
@@ -249,27 +285,34 @@
             align-items: baseline;
             justify-content: space-between;
             margin-top: auto;
+            gap: 8px;
+            flex-wrap: wrap;
         }
 
         .kpi-value, .kpi-value-main {
             font-size: 28px;
-            font-weight: 600;
+            font-weight: 700;
             color: var(--text-main);
             line-height: 1.1;
         }
 
         .kpi-value-small {
-            font-size: 20px;
-            font-weight: 600;
+            font-size: 22px;
+            font-weight: 700;
             color: var(--text-main);
             line-height: 1.1;
         }
 
         .kpi-unit {
-            font-size: 14px;
+            font-size: 13px;
             font-weight: normal;
             color: var(--text-muted);
             margin-left: 4px;
+        }
+
+        .kpi-trend {
+            font-size: 12px;
+            color: var(--text-muted);
         }
 
         .section-heading {
@@ -297,13 +340,15 @@
 
         .insight-left {
             display: flex;
-            align-items: center;
+            align-items: flex-start;
             gap: 14px;
+            flex: 1;
+            min-width: 260px;
         }
 
         .insight-icon {
             width: 44px; height: 44px;
-            background: #0284c7;
+            background: var(--primary);
             color: white;
             border-radius: 12px;
             display: flex;
@@ -315,28 +360,58 @@
 
         .insight-content h4 {
             font-size: 14px;
-            font-weight: 600;
-            color: #0369a1;
-            margin-bottom: 2px;
+            font-weight: 700;
+            color: var(--primary-dark);
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
         }
 
         .insight-content p {
             font-size: 13px;
             color: var(--text-main);
+            line-height: 1.5;
+        }
+
+        .insight-meta {
+            margin-top: 6px;
+            font-size: 11px;
+            color: #475569;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .meta-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background: rgba(255,255,255,0.75);
+            border: 1px solid #cbd5e1;
+            border-radius: 999px;
+            padding: 2px 9px;
+            font-size: 11px;
+            font-weight: 500;
+            color: #334155;
         }
 
         .risk-badge {
-            padding: 6px 12px;
+            padding: 7px 14px;
             border-radius: 20px;
             font-size: 12px;
             font-weight: 600;
             display: inline-flex;
             align-items: center;
             gap: 6px;
+            white-space: nowrap;
         }
         .risk-high { background: #fee2e2; color: #991b1b; }
         .risk-med { background: #fef3c7; color: #92400e; }
         .risk-low { background: #d1fae5; color: #065f46; }
+        .risk-neutral { background: #e2e8f0; color: #334155; }
+        .risk-info { background: #dbeafe; color: #1e40af; }
 
         .card {
             background: var(--bg-card);
@@ -356,16 +431,23 @@
             gap: 16px;
         }
 
-        .card-title-box h3 {
+        .card-title-box .card-title {
             font-size: 16px;
-            font-weight: 600;
+            font-weight: 700;
             margin-bottom: 4px;
+            color: var(--text-main);
         }
 
         .card-title-box p {
             font-size: 12px;
             color: var(--primary);
             font-weight: 500;
+        }
+
+        .card-title {
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--text-main);
         }
 
         .chart-filter-container {
@@ -376,7 +458,7 @@
 
         .chart-filter-groups {
             display: flex;
-            gap: 12px;
+            gap: 10px;
             flex-wrap: wrap;
         }
 
@@ -384,17 +466,18 @@
             display: flex;
             gap: 4px;
             background: var(--bg-body);
-            padding: 4px;
+            padding: 4px 6px;
             border-radius: 10px;
             border: 1px solid var(--border-color);
             align-items: center;
+            flex-wrap: wrap;
         }
 
         .filter-group-label {
             font-size: 11px;
             font-weight: 600;
             color: var(--text-muted);
-            padding: 0 8px;
+            padding: 0 6px;
         }
 
         .chart-tab {
@@ -412,14 +495,202 @@
         .chart-tab.active {
             background: #ffffff;
             color: var(--primary);
-            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+            box-shadow: 0 1px 2px rgba(0,0,0,0.08);
             font-weight: 600;
         }
+
+        .toggle-label {
+            font-size: 11px;
+            margin: 0 4px;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            cursor: pointer;
+            color: var(--text-main);
+            font-weight: 500;
+            user-select: none;
+            padding: 4px 6px;
+            border-radius: 6px;
+            transition: background 0.15s;
+        }
+        .toggle-label:hover { background: #e2e8f0; }
 
         .chart-container {
             position: relative;
             height: 340px;
             width: 100%;
+        }
+
+        /* Diagnostic Tiles (GLM Goodness of Fit) */
+        .diag-tile {
+            background: var(--bg-body);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 16px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            position: relative;
+        }
+        .diag-tile-label {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+        }
+        .diag-tile-value {
+            font-size: 24px;
+            font-weight: 700;
+            color: var(--text-main);
+            line-height: 1.2;
+        }
+        .diag-tile-sub {
+            font-size: 11px;
+            color: var(--text-muted);
+            line-height: 1.4;
+        }
+        .status-chip {
+            font-size: 10px;
+            font-weight: 600;
+            padding: 2px 8px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+        .chip-ok { background: #d1fae5; color: #065f46; }
+        .chip-warn { background: #fef3c7; color: #92400e; }
+        .chip-purple { background: #ede9fe; color: #5b21b6; }
+        .chip-danger { background: #fee2e2; color: #991b1b; }
+        .chip-blue { background: #e0f2fe; color: #075985; }
+
+        /* Warning strip for small sample or constant PM2.5 */
+        .diag-notice {
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            color: #92400e;
+            padding: 10px 14px;
+            border-radius: 10px;
+            font-size: 12px;
+            margin-bottom: 16px;
+            display: none;
+            align-items: flex-start;
+            gap: 8px;
+            line-height: 1.5;
+        }
+
+        /* Deviance Residuals block */
+        .residual-box {
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 16px 18px;
+            background: #fcfdff;
+        }
+        .residual-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        .residual-header h4 {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .quantile-strip {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+        @media (max-width: 640px) {
+            .quantile-strip { grid-template-columns: repeat(3, 1fr); }
+        }
+        .quantile-item {
+            background: #ffffff;
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 8px 10px;
+            text-align: center;
+        }
+        .quantile-item span {
+            display: block;
+            font-size: 10px;
+            color: var(--text-muted);
+            font-weight: 600;
+            margin-bottom: 2px;
+        }
+        .quantile-item strong {
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+        .residual-chart-container {
+            position: relative;
+            height: 220px;
+            width: 100%;
+        }
+
+        /* Collapsible Coefficient Table */
+        details.coef-details {
+            margin-top: 16px;
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            background: #ffffff;
+            overflow: hidden;
+        }
+        details.coef-details summary {
+            padding: 12px 16px;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--primary-dark);
+            cursor: pointer;
+            background: var(--bg-body);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            user-select: none;
+            list-style: none;
+        }
+        details.coef-details summary::-webkit-details-marker { display: none; }
+        .table-wrap {
+            width: 100%;
+            overflow-x: auto;
+        }
+        table.coef-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+            min-width: 560px;
+        }
+        table.coef-table th, table.coef-table td {
+            padding: 9px 12px;
+            border-top: 1px solid var(--border-color);
+            text-align: right;
+        }
+        table.coef-table th:first-child, table.coef-table td:first-child {
+            text-align: left;
+        }
+        table.coef-table thead th {
+            background: #f1f5f9;
+            color: #334155;
+            font-weight: 600;
+            border-top: none;
+        }
+        table.coef-table tr.highlight-pm {
+            background: #f0f9ff;
+            font-weight: 600;
+        }
+        .sig-star {
+            color: #dc2626;
+            font-weight: 700;
+            margin-left: 3px;
         }
 
         .codes-grid {
@@ -429,21 +700,10 @@
         }
 
         @media (max-width: 768px) {
-            .codes-grid {
-                grid-template-columns: 1fr;
-            }
-            .chart-filter-groups {
-                flex-direction: column;
-                width: 100%;
-            }
-            .filter-group-box {
-                width: 100%;
-                overflow-x: auto;
-            }
-            .insight-box {
-                flex-direction: column;
-                align-items: flex-start;
-            }
+            .codes-grid { grid-template-columns: 1fr; }
+            .chart-filter-groups { flex-direction: column; width: 100%; }
+            .filter-group-box { width: 100%; overflow-x: auto; }
+            .insight-box { flex-direction: column; align-items: flex-start; }
         }
 
         .code-card {
@@ -473,13 +733,14 @@
 
         .code-value {
             font-size: 22px;
-            font-weight: 600;
+            font-weight: 700;
         }
-        
+
         #loadingOverlay {
             position: fixed;
             top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(255,255,255,0.8);
+            background: rgba(255,255,255,0.85);
+            backdrop-filter: blur(2px);
             display: none;
             align-items: center;
             justify-content: center;
@@ -496,26 +757,39 @@
             animation: spin 1s linear infinite;
         }
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        #loginErrorMsg {
+            color: #dc2626;
+            font-size: 12px;
+            margin: -12px 0 12px 0;
+            display: none;
+            font-weight: 500;
+        }
     </style>
 </head>
 <body>
+    <!-- Toast Banner แทน alert() -->
+    <div id="toastBanner" role="alert">
+        <i id="toastIcon" class="fa-solid fa-circle-info"></i>
+        <span id="toastText"></span>
+    </div>
+
     <!-- หน้าต่าง Login -->
-    <div id="loginOverlay" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(100, 116, 139, 0.6); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; z-index: 9999;">
-        <div style="background: white; padding: 24px 28px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 100%; max-width: 360px; box-sizing: border-box;">
-            
+    <div id="loginOverlay" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(100, 116, 139, 0.6); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; z-index: 9999; padding: 16px;">
+        <div style="background: white; padding: 24px 28px; border-radius: 14px; box-shadow: 0 10px 25px rgba(0,0,0,0.12); width: 100%; max-width: 360px;">
             <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px;">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-                <h2 style="margin: 0; color: #0f172a; font-size: 18px; font-weight: bold;">ยืนยันตัวตนเข้าสู่ระบบ</h2>
+                <h2 style="margin: 0; color: #0f172a; font-size: 18px; font-weight: 700;">ยืนยันตัวตนเข้าสู่ระบบ</h2>
             </div>
             <p style="margin: 0 0 16px 0; color: #64748b; font-size: 13px;">กรุณาใส่รหัสผ่านเพื่อเข้าสู่ระบบบริหารจัดการ</p>
 
-            <input type="password" id="passInput" placeholder="รหัสผ่าน..." style="width: 100%; padding: 10px 14px; margin-bottom: 20px; border: 1.5px solid #0f172a; border-radius: 6px; box-sizing: border-box; font-size: 14px; outline: none;">
+            <input type="password" id="passInput" placeholder="รหัสผ่าน..." style="width: 100%; padding: 10px 14px; margin-bottom: 18px; border: 1.5px solid #0f172a; border-radius: 8px; font-size: 14px; outline: none;">
+            <p id="loginErrorMsg">รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่</p>
 
             <div style="display: flex; gap: 8px; width: 100%;">
-                <button onclick="checkPassword()" style="flex: 1; padding: 10px; background: #0f172a; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold;">เข้าสู่ระบบ</button>
-                <button onclick="window.location.href='https://praetinee.github.io/JanWorkspace/'" style="flex: 1; padding: 10px; background: white; color: #64748b; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; font-size: 14px;">กลับ Workspace</button>
+                <button onclick="checkPassword()" style="flex: 1; padding: 10px; background: #0f172a; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600;">เข้าสู่ระบบ</button>
+                <button onclick="window.location.href='https://praetinee.github.io/JanWorkspace/'" style="flex: 1; padding: 10px; background: white; color: #64748b; border: 1px solid #cbd5e1; border-radius: 8px; cursor: pointer; font-size: 14px;">กลับ Workspace</button>
             </div>
-            
         </div>
     </div>
 
@@ -530,7 +804,7 @@
         <div class="header-left">
             <div class="header-title">
                 <h1>ระบบเฝ้าระวังผู้ป่วยจากผลกระทบของ PM2.5</h1>
-                <p>โรงพยาบาลสันทราย</p>
+                <p>โรงพยาบาลสันทราย · แบบจำลอง Multivariate Quasi-Poisson GLM</p>
             </div>
             <a href="https://praetinee.github.io/JanWorkspace/" class="btn-workspace">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
@@ -546,9 +820,7 @@
                 <span class="filter-section-title">เริ่มต้น</span>
                 <div class="filter-group">
                     <label>วัน</label>
-                    <select id="startDay">
-                        <script>for(let i=1; i<=31; i++) document.write(`<option value="${i}" ${i===1?'selected':''}>${i}</option>`);</script>
-                    </select>
+                    <select id="startDay"></select>
                 </div>
                 <div class="filter-group">
                     <label>เดือน</label>
@@ -584,9 +856,7 @@
                 <span class="filter-section-title">สิ้นสุด</span>
                 <div class="filter-group">
                     <label>วัน</label>
-                    <select id="endDay">
-                        <script>for(let i=1; i<=31; i++) document.write(`<option value="${i}" ${i===31?'selected':''}>${i}</option>`);</script>
-                    </select>
+                    <select id="endDay"></select>
                 </div>
                 <div class="filter-group">
                     <label>เดือน</label>
@@ -635,7 +905,7 @@
                     <span class="kpi-value" id="kpiTotalPatients">-</span>
                     <span class="kpi-unit">ครั้ง (VN)</span>
                 </div>
-                <div class="kpi-trend trend-up" id="kpiTrendText" style="color:var(--text-muted);">
+                <div class="kpi-trend" id="kpiCalendarInfo">
                     อ้างอิงข้อมูลจริงจากระบบ
                 </div>
             </div>
@@ -648,7 +918,7 @@
                 <div>
                     <span class="kpi-value-main" id="kpiTopDisease">-</span>
                 </div>
-                <div class="kpi-trend text-muted" style="font-size: 13px;" id="kpiTopDiseaseCount">
+                <div class="kpi-trend" style="font-size: 13px;" id="kpiTopDiseaseCount">
                     - ครั้ง
                 </div>
             </div>
@@ -708,7 +978,7 @@
         </div>
     </div>
 
-    <!-- Chart -->
+    <!-- Main Time Series Chart + Model Controls -->
     <div class="card">
         <div class="card-header">
             <div class="card-title-box">
@@ -734,16 +1004,23 @@
                         <button class="chart-tab" data-pop="Elder" onclick="setPopFilter('Elder', this)">สูงอายุ</button>
                         <button class="chart-tab" data-pop="Preg" onclick="setPopFilter('Preg', this)">คนท้อง</button>
                     </div>
-                    <!-- ส่วนที่เพิ่มใหม่: ตัวแปรสถิติ -->
+                </div>
+                <div class="chart-filter-groups">
                     <div class="filter-group-box">
-                        <span class="filter-group-label">สถิติเสริม:</span>
-                        <select id="lagSelect" class="chart-tab" style="border: 1px solid var(--border-color); outline: none;" onchange="updateChartData()">
+                        <span class="filter-group-label">ตัวแปรแบบจำลอง GLM:</span>
+                        <select id="lagSelect" class="chart-tab" style="border: 1px solid var(--border-color); outline: none; background: #fff;" onchange="updateChartData()">
                             <option value="0">Lag 0 (ฝุ่นวันเดียวกัน)</option>
                             <option value="1">Lag 1 (ฝุ่นเมื่อวาน)</option>
                             <option value="2">Lag 2 (ฝุ่น 2 วันก่อน)</option>
                             <option value="3">Lag 3 (ฝุ่น 3 วันก่อน)</option>
                         </select>
-                        <label style="font-size: 11px; margin-left: 4px; display: flex; align-items: center; gap: 4px; cursor: pointer; color: var(--text-muted); font-weight: 500;">
+                        <label class="toggle-label" title="เพิ่มตัวแปรหุ่น (Dummy variables) ควบคุมความแตกต่างระหว่างเดือน/ฤดูกาล">
+                            <input type="checkbox" id="adjustMonth" checked onchange="updateChartData()"> คุมฤดูกาล (เดือน)
+                        </label>
+                        <label class="toggle-label" title="เพิ่มตัวแปรแนวโน้มเวลาต่อเนื่อง (Standardized linear time trend)">
+                            <input type="checkbox" id="adjustTime" checked onchange="updateChartData()"> คุมแนวโน้มเวลา
+                        </label>
+                        <label class="toggle-label" title="ตัดข้อมูลวันเสาร์และอาทิตย์ออก">
                             <input type="checkbox" id="excludeWeekend" onchange="updateChartData()"> ไม่รวม ส.-อา.
                         </label>
                     </div>
@@ -751,23 +1028,130 @@
             </div>
         </div>
 
-        <!-- Micro-Infographic Insight Box -->
+        <!-- Insight Box (RR, 95% CI, p-value) -->
         <div class="insight-box" id="insightBox">
             <div class="insight-left">
                 <div class="insight-icon"><i class="fa-solid fa-chart-line"></i></div>
                 <div class="insight-content">
-                    <h4>การประเมินความสัมพันธ์ (Rate Ratio)</h4>
-                    <p id="insightText">วิเคราะห์เทียบช่วง PM2.5 เกินมาตรฐาน (37.5 µg/m³)</p>
+                    <h4>
+                        การประเมินความเสี่ยงสัมพัทธ์ (Relative Risk: RR ต่อ +10 µg/m³)
+                        <span class="meta-pill" id="modelTypeBadge">Multivariate Quasi-Poisson GLM</span>
+                    </h4>
+                    <p id="insightText">รอโหลดข้อมูลเพื่อวิเคราะห์สมการ GLM...</p>
+                    <div class="insight-meta" id="insightMeta"></div>
                 </div>
             </div>
             <div>
-                <span class="risk-badge risk-low" id="insightBadge"><i class="fa-solid fa-circle-check"></i> กำลังประมวลผล...</span>
+                <span class="risk-badge risk-neutral" id="insightBadge"><i class="fa-solid fa-circle-notch fa-spin"></i> กำลังประมวลผล...</span>
             </div>
         </div>
 
         <div class="chart-container">
             <canvas id="pmPatientChart"></canvas>
         </div>
+    </div>
+
+    <!-- Model Diagnostics Card (Section 3.1.4) -->
+    <div class="card" id="diagnosticsCard">
+        <div class="card-header" style="margin-bottom: 16px;">
+            <div class="card-title-box">
+                <div class="card-title"><i class="fa-solid fa-microscope" style="color: var(--indigo); margin-right: 6px;"></i> การตรวจสอบความเหมาะสมของแบบจำลอง (GLM Diagnostics)</div>
+                <p id="diagModelSpec">ประเมินความสอดคล้องของข้อมูลและข้อสมมติ Quasi-Poisson จากข้อมูลรายวัน (รวมวันที่จำนวนผู้ป่วยเป็น 0)</p>
+            </div>
+        </div>
+
+        <div class="diag-notice" id="diagNotice">
+            <i class="fa-solid fa-triangle-exclamation" style="margin-top: 2px;"></i>
+            <span id="diagNoticeText"></span>
+        </div>
+
+        <!-- 4 Goodness-of-Fit Metrics -->
+        <div class="diag-grid">
+            <div class="diag-tile">
+                <div class="diag-tile-label">
+                    <span>Dispersion Parameter (φ̂)</span>
+                    <span class="status-chip chip-blue" id="diagDispBadge">-</span>
+                </div>
+                <div class="diag-tile-value" id="diagDispersion">-</div>
+                <div class="diag-tile-sub" id="diagDispSub">Pearson χ² / df (ค่า &gt; 1 แสดงว่ามี Overdispersion)</div>
+            </div>
+
+            <div class="diag-tile">
+                <div class="diag-tile-label">
+                    <span>Null Deviance (D₀)</span>
+                    <span class="status-chip chip-blue" id="diagNullDf">df = -</span>
+                </div>
+                <div class="diag-tile-value" id="diagNullDev">-</div>
+                <div class="diag-tile-sub">ความเบี่ยงเบนของแบบจำลองว่าง (มีเฉพาะ Intercept)</div>
+            </div>
+
+            <div class="diag-tile">
+                <div class="diag-tile-label">
+                    <span>Residual Deviance (D)</span>
+                    <span class="status-chip chip-purple" id="diagResidDf">df = -</span>
+                </div>
+                <div class="diag-tile-value" id="diagResidDev">-</div>
+                <div class="diag-tile-sub" id="diagResidSub">ความเบี่ยงเบนที่เหลือหลังใส่ตัวแปรอธิบายแล้ว</div>
+            </div>
+
+            <div class="diag-tile">
+                <div class="diag-tile-label">
+                    <span>Pseudo R² (Deviance)</span>
+                    <span class="status-chip chip-ok" id="diagR2Badge">-</span>
+                </div>
+                <div class="diag-tile-value" id="diagPseudoR2">-</div>
+                <div class="diag-tile-sub">1 − (D / D₀) · สัดส่วนความเบี่ยงเบนที่แบบจำลองอธิบายได้</div>
+            </div>
+        </div>
+
+        <!-- Deviance Residuals Summary & Scatter Plot -->
+        <div class="residual-box">
+            <div class="residual-header">
+                <h4><i class="fa-solid fa-wave-square" style="color: var(--primary);"></i> การกระจายตัวของ Deviance Residuals (ตรวจสอบค่าผิดปกติ)</h4>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <span class="status-chip chip-warn" id="outlier2Chip">|r*| &gt; 2: - วัน</span>
+                    <span class="status-chip chip-danger" id="outlier3Chip">|r*| &gt; 3: - วัน</span>
+                </div>
+            </div>
+            <div class="quantile-strip">
+                <div class="quantile-item"><span>Min</span><strong id="resMin">-</strong></div>
+                <div class="quantile-item"><span>Q1 (25%)</span><strong id="resQ1">-</strong></div>
+                <div class="quantile-item"><span>Median (50%)</span><strong id="resMed">-</strong></div>
+                <div class="quantile-item"><span>Q3 (75%)</span><strong id="resQ3">-</strong></div>
+                <div class="quantile-item"><span>Max</span><strong id="resMax">-</strong></div>
+            </div>
+            <div class="residual-chart-container">
+                <canvas id="residualChart"></canvas>
+            </div>
+            <p style="font-size: 11px; color: var(--text-muted); margin-top: 8px;">
+                หมายเหตุ: กราฟแสดง Standardized Deviance Residuals (r* = r_D / √φ̂_used) รายวัน เส้นประสีเหลืองคือ ±2 และสีแดงคือ ±3 สำหรับตรวจหาวันที่มีจำนวนผู้ป่วยสูงหรือต่ำผิดปกติจากค่าคาดการณ์
+            </p>
+        </div>
+
+        <!-- Collapsible GLM Coefficient Table -->
+        <details class="coef-details" id="coefDetails">
+            <summary>
+                <span><i class="fa-solid fa-table" style="margin-right: 6px;"></i> ดูตารางค่าสัมประสิทธิ์ทั้งหมดของแบบจำลอง (GLM Coefficients Table)</span>
+                <span style="font-size: 11px; color: var(--text-muted);">คลิกเพื่อเปิด/ปิด</span>
+            </summary>
+            <div class="table-wrap">
+                <table class="coef-table">
+                    <thead>
+                        <tr>
+                            <th>ตัวแปร (Term)</th>
+                            <th>Estimate (β)</th>
+                            <th>Std. Error</th>
+                            <th>t-value</th>
+                            <th>p-value</th>
+                            <th>RR (95% CI)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="coefTableBody">
+                        <tr><td colspan="6" style="text-align: center; color: var(--text-muted);">ยังไม่มีผลลัพธ์การวิเคราะห์</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </details>
     </div>
 
     <!-- Secondary Diagnosis -->
@@ -795,24 +1179,70 @@
     </div>
 
     <script>
-        // ตั้งค่าฟอนต์เริ่มต้นสำหรับ Chart.js ทั้งหมด
+        // ============================================================
+        // 1. ตั้งค่าเริ่มต้นสำหรับ Chart.js และตัวเลือกวัน
+        // ============================================================
         Chart.defaults.font.family = "'Chakra Petch', sans-serif";
 
+        (function populateDaySelects() {
+            const sSel = document.getElementById('startDay');
+            const eSel = document.getElementById('endDay');
+            for (let i = 1; i <= 31; i++) {
+                const o1 = document.createElement('option');
+                o1.value = i; o1.textContent = i;
+                if (i === 1) o1.selected = true;
+                sSel.appendChild(o1);
+
+                const o2 = document.createElement('option');
+                o2.value = i; o2.textContent = i;
+                if (i === 31) o2.selected = true;
+                eSel.appendChild(o2);
+            }
+        })();
+
         const API_URL = "https://script.google.com/macros/s/AKfycbwadrVlOYImVi6XSTOUL0-g1VqIyy2zH88cmjZYrKQ1eopUlo2ELYioeMY_cd2ZHolaYQ/exec";
-        
-        let rawData = [];
-        let filteredData = [];
-        
-        let currentDisease = 'all'; 
+
+        // ตัวแปรจัดเก็บข้อมูลส่วนกลาง
+        let rawData = [];         // ข้อมูลรายวันต่อเนื่องทุกวัน (รวมวันผู้ป่วยเป็น 0)
+        let filteredData = [];    // ข้อมูลที่ผ่านฟิลเตอร์ช่วงวันที่
+        let dailyPMMap = {};      // ค่า PM2.5 รายวันแยกต่างหาก (สำหรับดึง Lag ได้ข้ามขอบเขต)
+        let monthlyPMMap = {};    // ค่า PM2.5 เฉลี่ยรายเดือน (fallback เมื่อไม่มีรายวัน)
+
+        let currentDisease = 'all';
         let currentPop = 'All';
         let currentRangeLabel = '';
 
+        const monthNamesFull = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
+        const monthNamesShort = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
         const diseaseNames = { all: 'ทุกโรค', Resp: 'ทางเดินหายใจ', Eye: 'ตาอักเสบ', Cardio: 'หัวใจและหลอดเลือด', Skin: 'ผิวหนังอักเสบ' };
         const popNames = { All: 'ทุกกลุ่มประชากร', Gen: 'ประชาชนทั่วไป', Child: 'เด็ก (<5 ปี)', Elder: 'ผู้สูงอายุ (60 ปี+)', Preg: 'หญิงตั้งครรภ์' };
         const colors = { all: '#0284c7', Resp: '#0ea5e9', Eye: '#f59e0b', Cardio: '#ef4444', Skin: '#10b981' };
 
-        const ctx = document.getElementById('pmPatientChart').getContext('2d');
-        let pmPatientChart = new Chart(ctx, {
+        // Toast notification (แทนการใช้ alert())
+        let toastTimer = null;
+        function showToast(message, type = 'info') {
+            const banner = document.getElementById('toastBanner');
+            const text = document.getElementById('toastText');
+            const icon = document.getElementById('toastIcon');
+            banner.className = '';
+            if (type === 'error') {
+                banner.classList.add('toast-error');
+                icon.className = 'fa-solid fa-circle-xmark';
+            } else if (type === 'warning') {
+                banner.classList.add('toast-warning');
+                icon.className = 'fa-solid fa-triangle-exclamation';
+            } else {
+                banner.classList.add('toast-info');
+                icon.className = 'fa-solid fa-circle-info';
+            }
+            text.textContent = message;
+            banner.style.display = 'flex';
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => { banner.style.display = 'none'; }, 4500);
+        }
+
+        // สร้างกราฟหลัก (จำนวนผู้ป่วย vs PM2.5)
+        const pmPatientChart = new Chart(document.getElementById('pmPatientChart').getContext('2d'), {
             type: 'line',
             data: { labels: [], datasets: [] },
             options: {
@@ -826,130 +1256,831 @@
             }
         });
 
+        // สร้างกราฟ Deviance Residuals (Scatter plot พร้อมเส้นอ้างอิง ±2, ±3)
+        const residualRefLinesPlugin = {
+            id: 'residualRefLines',
+            beforeDatasetsDraw(chart) {
+                const { ctx, chartArea, scales: { y } } = chart;
+                if (!chartArea || !y) return;
+                const drawHLine = (val, color, dash = [4, 4]) => {
+                    if (val < y.min || val > y.max) return;
+                    const py = y.getPixelForValue(val);
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.setLineDash(dash);
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = val === 0 ? 1.2 : 1;
+                    ctx.moveTo(chartArea.left, py);
+                    ctx.lineTo(chartArea.right, py);
+                    ctx.stroke();
+                    ctx.restore();
+                };
+                drawHLine(0, '#94a3b8', []);
+                drawHLine(2, '#f59e0b');
+                drawHLine(-2, '#f59e0b');
+                drawHLine(3, '#ef4444');
+                drawHLine(-3, '#ef4444');
+            }
+        };
+
+        const residualChart = new Chart(document.getElementById('residualChart').getContext('2d'), {
+            type: 'scatter',
+            data: { datasets: [] },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label(ctx) {
+                                const pt = ctx.raw;
+                                return [
+                                    `วันที่: ${pt.dateLabel}`,
+                                    `จริง: ${pt.actual} | คาดการณ์: ${pt.fitted.toFixed(2)}`,
+                                    `PM2.5: ${pt.pm.toFixed(1)} µg/m³`,
+                                    `r*: ${pt.y.toFixed(2)} (raw r_D: ${pt.rawRes.toFixed(2)})`
+                                ];
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        type: 'linear',
+                        title: { display: true, text: 'ลำดับวันในการวิเคราะห์' },
+                        ticks: {
+                            maxTicksLimit: 8,
+                            callback(val) {
+                                const idx = Math.round(val);
+                                const ds = this.chart.data.datasets[0];
+                                if (ds && ds.data[idx]) return ds.data[idx].dateLabel;
+                                return '';
+                            }
+                        }
+                    },
+                    y: {
+                        title: { display: true, text: 'r* (Standardized)' },
+                        suggestedMin: -3.5,
+                        suggestedMax: 3.5
+                    }
+                }
+            },
+            plugins: [residualRefLinesPlugin]
+        });
+
+        // ============================================================
+        // 2. ฟังก์ชันจัดการวันที่แบบ Local Timezone (ป้องกัน Day-shift จาก UTC)
+        // ============================================================
+        function pad2(n) { return String(n).padStart(2, '0'); }
+
+        function makeDateKey(y, m, d) {
+            return `${y}-${pad2(m)}-${pad2(d)}`;
+        }
+
+        function shiftDateKey(dateKey, deltaDays) {
+            const parts = dateKey.split('-');
+            const dt = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10) + deltaDays);
+            return makeDateKey(dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
+        }
+
+        // แปลง string วันที่จาก GAS ให้เป็น { y, m, d } (ปี ค.ศ.)
+        function parseFlexibleDate(val) {
+            if (!val) return null;
+            const s = String(val).trim();
+            if (!s) return null;
+            // กรณี DD/MM/YYYY หรือ D/M/YYYY
+            if (s.includes('/')) {
+                const p = s.split('/');
+                if (p.length === 3) {
+                    const d = parseInt(p[0], 10);
+                    const m = parseInt(p[1], 10);
+                    let y = parseInt(p[2], 10);
+                    if (!Number.isFinite(d) || !Number.isFinite(m) || !Number.isFinite(y)) return null;
+                    if (y > 2400) y -= 543;
+                    if (y < 2000 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+                    return { y, m, d };
+                }
+            }
+            // กรณี YYYY-MM-DD หรือ ISO Timestamp
+            if (s.includes('-')) {
+                const iso = s.slice(0, 10).split('-');
+                if (iso.length === 3) {
+                    let y = parseInt(iso[0], 10);
+                    const m = parseInt(iso[1], 10);
+                    const d = parseInt(iso[2], 10);
+                    if (y > 2400) y -= 543;
+                    if (y >= 2000 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+                        return { y, m, d };
+                    }
+                }
+            }
+            return null;
+        }
+
+        // คืนค่า PM2.5 สำหรับวันที่ใดๆ (รายวัน -> ค่าเฉลี่ยรายเดือน -> null)
+        function lookupPM25(dateKey) {
+            if (Object.prototype.hasOwnProperty.call(dailyPMMap, dateKey)) {
+                return { value: dailyPMMap[dateKey], source: 'daily' };
+            }
+            const monthKey = dateKey.slice(0, 7);
+            if (Object.prototype.hasOwnProperty.call(monthlyPMMap, monthKey)) {
+                return { value: monthlyPMMap[monthKey], source: 'monthly' };
+            }
+            return { value: null, source: 'missing' };
+        }
+
+        // ============================================================
+        // 3. โหลดข้อมูลและสร้างปฏิทินรายวันต่อเนื่อง (เติมวันผู้ป่วยเป็น 0)
+        // ============================================================
         async function loadDataFromAPI() {
             document.getElementById('loadingOverlay').style.display = 'flex';
             try {
                 const response = await fetch(API_URL);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 const data = await response.json();
-                
-                // 1. สร้าง Dictionary สำหรับ PM2.5 รายเดือน
-                let monthlyPM = {};
-                const monthMap = {"ม.ค.":"01", "ก.พ.":"02", "มี.ค.":"03", "เม.ย.":"04", "พ.ค.":"05", "มิ.ย.":"06", "ก.ค.":"07", "ส.ค.":"08", "ก.ย.":"09", "ต.ค.":"10", "พ.ย.":"11", "ธ.ค.":"12"};
-                data.pmMonthly.slice(1).forEach(row => {
-                    if (row.length < 3) return;
-                    let dateStr = row[1].trim();
-                    let pmVal = parseFloat(row[2]) || 0;
-                    let parts = dateStr.split(" ");
-                    if(parts.length >= 2) {
-                        let m = monthMap[parts[0]];
-                        let y = parts[1];
-                        if(m && y) monthlyPM[`${y}-${m}`] = pmVal;
-                    }
-                });
 
-                // 2. สร้าง Dictionary สำหรับ PM2.5 รายวัน
-                let dailyPM = {};
-                data.pmDaily.slice(1).forEach(row => {
-                    if (row.length < 2) return;
-                    let pmVal = parseFloat(row[0]) || 0;
-                    let dateStr = row[1].trim();
-                    let parts = dateStr.split("/");
-                    if(parts.length === 3) {
-                        let d = parts[0].padStart(2, '0');
-                        let m = parts[1].padStart(2, '0');
-                        let y = parts[2];
-                        dailyPM[`${y}-${m}-${d}`] = pmVal;
-                    }
-                });
+                // 3.1 สร้าง Dictionary สำหรับ PM2.5 รายเดือน
+                monthlyPMMap = {};
+                const monthThaiMap = {
+                    "ม.ค.": "01", "ก.พ.": "02", "มี.ค.": "03", "เม.ย.": "04",
+                    "พ.ค.": "05", "มิ.ย.": "06", "ก.ค.": "07", "ส.ค.": "08",
+                    "ก.ย.": "09", "ต.ค.": "10", "พ.ย.": "11", "ธ.ค.": "12"
+                };
+                if (Array.isArray(data.pmMonthly)) {
+                    data.pmMonthly.slice(1).forEach(row => {
+                        if (!row || row.length < 3) return;
+                        const dateStr = String(row[1] || '').trim();
+                        const rawVal = row[2];
+                        const pmVal = parseFloat(rawVal);
+                        if (rawVal === '' || rawVal === null || !Number.isFinite(pmVal) || pmVal < 0) return;
 
-                // 3. ประมวลผลและนับยอดผู้ป่วย
-                let agg = {};
-                data.patients.slice(1).forEach(row => {
-                    if (row.length < 25) return;
-                    let dateStr = row[0].trim();
-                    let icd10 = (row[19] || "").toUpperCase();
-                    let disease = row[22] || "";
-                    let ageGroup = row[23] || "";
-                    let preg = row[24] || "";
-                    
-                    let parts = dateStr.split("/");
-                    if(parts.length !== 3) return;
-                    
-                    let d = parts[0].padStart(2, '0');
-                    let m = parts[1].padStart(2, '0');
-                    let y = parseInt(parts[2]);
-                    if (y > 2400) y -= 543;
-                    
-                    let dateKey = `${y}-${m}-${d}`;
-                    let monthKey = `${y}-${m}`;
-                    
-                    if (!agg[dateKey]) {
-                        let pm = dailyPM[dateKey] !== undefined ? dailyPM[dateKey] : (monthlyPM[monthKey] || 0);
-                        agg[dateKey] = {
-                            timestamp: new Date(y, parseInt(m)-1, parseInt(d)).getTime(),
-                            Date: `${d}/${parseInt(m)}/${y+543}`,
-                            PM25: pm,
-                            Resp_All: 0, Resp_Gen: 0, Resp_Child: 0, Resp_Elder: 0, Resp_Preg: 0,
-                            Eye_All: 0, Eye_Gen: 0, Eye_Child: 0, Eye_Elder: 0, Eye_Preg: 0,
-                            Cardio_All: 0, Cardio_Gen: 0, Cardio_Child: 0, Cardio_Elder: 0, Cardio_Preg: 0,
-                            Skin_All: 0, Skin_Gen: 0, Skin_Child: 0, Skin_Elder: 0, Skin_Preg: 0,
-                            Y97_Count: 0, Z581_Count: 0, Y96_Count: 0
-                        };
-                    }
-                    
-                    let dayData = agg[dateKey];
-                    let isGen = ageGroup === "วัยผู้ใหญ่";
-                    let isChild = ageGroup === "เด็ก";
-                    let isElder = ageGroup === "ผู้สูงอายุ";
-                    let isPreg = preg === "ตั้งครรภ์";
-                    
-                    if (disease.includes("ทางเดินหายใจ")) {
-                        dayData.Resp_All++;
-                        if (isGen) dayData.Resp_Gen++;
-                        if (isChild) dayData.Resp_Child++;
-                        if (isElder) dayData.Resp_Elder++;
-                        if (isPreg) dayData.Resp_Preg++;
-                    }
-                    if (disease.includes("ตาอักเสบ")) {
-                        dayData.Eye_All++;
-                        if (isGen) dayData.Eye_Gen++;
-                        if (isChild) dayData.Eye_Child++;
-                        if (isElder) dayData.Eye_Elder++;
-                        if (isPreg) dayData.Eye_Preg++;
-                    }
-                    if (disease.includes("หัวใจและหลอดเลือด")) {
-                        dayData.Cardio_All++;
-                        if (isGen) dayData.Cardio_Gen++;
-                        if (isChild) dayData.Cardio_Child++;
-                        if (isElder) dayData.Cardio_Elder++;
-                        if (isPreg) dayData.Cardio_Preg++;
-                    }
-                    if (disease.includes("ผิวหนังอักเสบ")) {
-                        dayData.Skin_All++;
-                        if (isGen) dayData.Skin_Gen++;
-                        if (isChild) dayData.Skin_Child++;
-                        if (isElder) dayData.Skin_Elder++;
-                        if (isPreg) dayData.Skin_Preg++;
-                    }
-                    
-                    if (icd10.includes("Y97")) dayData.Y97_Count++;
-                    if (icd10.includes("Z58.1")) dayData.Z581_Count++;
-                    if (icd10.includes("Y96")) dayData.Y96_Count++;
-                });
+                        const parts = dateStr.split(/\s+/);
+                        if (parts.length >= 2) {
+                            const m = monthThaiMap[parts[0]];
+                            let y = parseInt(parts[1], 10);
+                            if (y > 2400) y -= 543;
+                            if (m && y >= 2000 && y <= 2100) {
+                                monthlyPMMap[`${y}-${m}`] = pmVal;
+                            }
+                        }
+                    });
+                }
 
-                rawData = Object.values(agg);
-                rawData.sort((a, b) => a.timestamp - b.timestamp);
-                
+                // 3.2 สร้าง Dictionary สำหรับ PM2.5 รายวัน
+                dailyPMMap = {};
+                if (Array.isArray(data.pmDaily)) {
+                    data.pmDaily.slice(1).forEach(row => {
+                        if (!row || row.length < 2) return;
+                        const rawVal = row[0];
+                        const pmVal = parseFloat(rawVal);
+                        if (rawVal === '' || rawVal === null || !Number.isFinite(pmVal) || pmVal < 0) return;
+
+                        const parsed = parseFlexibleDate(row[1]);
+                        if (!parsed) return;
+                        dailyPMMap[makeDateKey(parsed.y, parsed.m, parsed.d)] = pmVal;
+                    });
+                }
+
+                // 3.3 รวมยอดผู้ป่วยรายวันจากตารางผู้ป่วย พร้อมหาช่วงวันที่ต่ำสุด-สูงสุดที่มีการบันทึกจริง
+                const patientAgg = {};
+                let minDateObj = null;
+                let maxDateObj = null;
+
+                const createEmptyDay = (dt, dateKey) => {
+                    const y = dt.getFullYear();
+                    const m = dt.getMonth() + 1;
+                    const d = dt.getDate();
+                    const pmInfo = lookupPM25(dateKey);
+                    return {
+                        timestamp: dt.getTime(),
+                        dateKey: dateKey,
+                        year: y,
+                        month: m,
+                        day: d,
+                        dayOfWeek: dt.getDay(), // 0=อาทิตย์ .. 6=เสาร์
+                        Date: `${pad2(d)}/${m}/${y + 543}`,
+                        PM25: pmInfo.value,
+                        pmSource: pmInfo.source,
+                        hasPatientRecord: false,
+                        Resp_All: 0, Resp_Gen: 0, Resp_Child: 0, Resp_Elder: 0, Resp_Preg: 0,
+                        Eye_All: 0, Eye_Gen: 0, Eye_Child: 0, Eye_Elder: 0, Eye_Preg: 0,
+                        Cardio_All: 0, Cardio_Gen: 0, Cardio_Child: 0, Cardio_Elder: 0, Cardio_Preg: 0,
+                        Skin_All: 0, Skin_Gen: 0, Skin_Child: 0, Skin_Elder: 0, Skin_Preg: 0,
+                        Y97_Count: 0, Z581_Count: 0, Y96_Count: 0
+                    };
+                };
+
+                if (Array.isArray(data.patients)) {
+                    data.patients.slice(1).forEach(row => {
+                        if (!row || row.length < 25) return;
+                        const parsed = parseFlexibleDate(row[0]);
+                        if (!parsed) return;
+                        // กรองปีผิดพลาดที่อาจปนมาในข้อมูล (2015-2035)
+                        if (parsed.y < 2015 || parsed.y > 2035) return;
+
+                        const dt = new Date(parsed.y, parsed.m - 1, parsed.d);
+                        const dateKey = makeDateKey(parsed.y, parsed.m, parsed.d);
+
+                        if (!minDateObj || dt < minDateObj) minDateObj = new Date(dt.getTime());
+                        if (!maxDateObj || dt > maxDateObj) maxDateObj = new Date(dt.getTime());
+
+                        if (!patientAgg[dateKey]) {
+                            patientAgg[dateKey] = createEmptyDay(dt, dateKey);
+                        }
+                        const dayData = patientAgg[dateKey];
+                        dayData.hasPatientRecord = true;
+
+                        const icd10 = String(row[19] || "").toUpperCase();
+                        const disease = String(row[22] || "");
+                        const ageGroup = String(row[23] || "");
+                        const preg = String(row[24] || "");
+
+                        const isGen = ageGroup === "วัยผู้ใหญ่";
+                        const isChild = ageGroup === "เด็ก";
+                        const isElder = ageGroup === "ผู้สูงอายุ";
+                        const isPreg = preg === "ตั้งครรภ์";
+
+                        if (disease.includes("ทางเดินหายใจ")) {
+                            dayData.Resp_All++;
+                            if (isGen) dayData.Resp_Gen++;
+                            if (isChild) dayData.Resp_Child++;
+                            if (isElder) dayData.Resp_Elder++;
+                            if (isPreg) dayData.Resp_Preg++;
+                        }
+                        if (disease.includes("ตาอักเสบ")) {
+                            dayData.Eye_All++;
+                            if (isGen) dayData.Eye_Gen++;
+                            if (isChild) dayData.Eye_Child++;
+                            if (isElder) dayData.Eye_Elder++;
+                            if (isPreg) dayData.Eye_Preg++;
+                        }
+                        if (disease.includes("หัวใจและหลอดเลือด")) {
+                            dayData.Cardio_All++;
+                            if (isGen) dayData.Cardio_Gen++;
+                            if (isChild) dayData.Cardio_Child++;
+                            if (isElder) dayData.Cardio_Elder++;
+                            if (isPreg) dayData.Cardio_Preg++;
+                        }
+                        if (disease.includes("ผิวหนังอักเสบ")) {
+                            dayData.Skin_All++;
+                            if (isGen) dayData.Skin_Gen++;
+                            if (isChild) dayData.Skin_Child++;
+                            if (isElder) dayData.Skin_Elder++;
+                            if (isPreg) dayData.Skin_Preg++;
+                        }
+
+                        if (icd10.includes("Y97")) dayData.Y97_Count++;
+                        if (icd10.includes("Z58.1")) dayData.Z581_Count++;
+                        if (icd10.includes("Y96")) dayData.Y96_Count++;
+                    });
+                }
+
+                // 3.4 สร้างปฏิทินต่อเนื่องทุกวันระหว่าง minDateObj ถึง maxDateObj (เติมวันผู้ป่วยเป็น 0)
+                rawData = [];
+                if (minDateObj && maxDateObj) {
+                    const cursor = new Date(minDateObj.getFullYear(), minDateObj.getMonth(), minDateObj.getDate());
+                    let dayIdx = 0;
+                    while (cursor <= maxDateObj) {
+                        const dateKey = makeDateKey(cursor.getFullYear(), cursor.getMonth() + 1, cursor.getDate());
+                        const entry = patientAgg[dateKey] || createEmptyDay(new Date(cursor.getTime()), dateKey);
+                        entry.dayIndex = dayIdx++; // ดัชนีวันต่อเนื่องสำหรับคำนวณ Time Trend
+                        rawData.push(entry);
+                        cursor.setDate(cursor.getDate() + 1);
+                    }
+                }
+
                 document.getElementById('loadingOverlay').style.display = 'none';
+                if (rawData.length === 0) {
+                    showToast('ไม่พบข้อมูลผู้ป่วยในฐานข้อมูล', 'warning');
+                    return;
+                }
                 applyDateFilter();
-                
             } catch (error) {
                 console.error("Error Fetching Data: ", error);
-                alert("ไม่สามารถดึงข้อมูลจากฐานข้อมูลได้ กรุณาลองใหม่อีกครั้ง");
+                showToast("ไม่สามารถดึงข้อมูลจากฐานข้อมูลได้ กรุณาลองใหม่อีกครั้ง", "error");
                 document.getElementById('loadingOverlay').style.display = 'none';
             }
         }
 
+        // ============================================================
+        // 4. เครื่องมือคณิตศาสตร์และสถิติ (Matrix, Student's t, IRLS GLM)
+        // ============================================================
+
+        // Regularized Incomplete Beta & Student's t Distribution สำหรับ p-value และ 95% CI แม่นยำ
+        function logGamma(z) {
+            const p = [
+                0.99999999999980993,
+                676.5203681218851,
+                -1259.1392167224028,
+                771.32342877765313,
+                -176.61502916214059,
+                12.507343278686905,
+                -0.13857109526572012,
+                9.9843695780195716e-6,
+                1.5056327351493116e-7
+            ];
+            if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - logGamma(1 - z);
+            z -= 1;
+            let x = p[0];
+            for (let i = 1; i < p.length; i++) x += p[i] / (z + i);
+            const t = z + 7.5;
+            return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
+        }
+
+        function betaCF(a, b, x) {
+            const MAXIT = 200;
+            const EPS = 3e-10;
+            const FPMIN = 1e-30;
+            const qab = a + b;
+            const qap = a + 1;
+            const qam = a - 1;
+            let c = 1;
+            let d = 1 - qab * x / qap;
+            if (Math.abs(d) < FPMIN) d = FPMIN;
+            d = 1 / d;
+            let h = d;
+            for (let m = 1; m <= MAXIT; m++) {
+                const m2 = 2 * m;
+                let aa = m * (b - m) * x / ((qam + m2) * (a + m2));
+                d = 1 + aa * d;
+                if (Math.abs(d) < FPMIN) d = FPMIN;
+                c = 1 + aa / c;
+                if (Math.abs(c) < FPMIN) c = FPMIN;
+                d = 1 / d;
+                h *= d * c;
+                aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
+                d = 1 + aa * d;
+                if (Math.abs(d) < FPMIN) d = FPMIN;
+                c = 1 + aa / c;
+                if (Math.abs(c) < FPMIN) c = FPMIN;
+                d = 1 / d;
+                const del = d * c;
+                h *= del;
+                if (Math.abs(del - 1) < EPS) break;
+            }
+            return h;
+        }
+
+        function betaInc(a, b, x) {
+            if (x <= 0) return 0;
+            if (x >= 1) return 1;
+            const bt = Math.exp(logGamma(a + b) - logGamma(a) - logGamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+            if (x < (a + 1) / (a + b + 2)) return bt * betaCF(a, b, x) / a;
+            return 1 - bt * betaCF(b, a, 1 - x) / b;
+        }
+
+        function studentTPValue(t, df) {
+            if (!Number.isFinite(t) || !Number.isFinite(df) || df <= 0) return 1;
+            const x = df / (df + t * t);
+            return Math.min(1, Math.max(0, betaInc(df / 2, 0.5, x)));
+        }
+
+        function tCritical95(df) {
+            if (df <= 0 || df >= 1000) return 1.96;
+            if (df === 1) return 12.7062;
+            let lo = 1.95996, hi = 20;
+            for (let i = 0; i < 45; i++) {
+                const mid = (lo + hi) / 2;
+                if (studentTPValue(mid, df) > 0.05) lo = mid;
+                else hi = mid;
+            }
+            return (lo + hi) / 2;
+        }
+
+        // แก้ระบบสมการเชิงเส้น A * x = b ด้วย Gaussian Elimination + Partial Pivoting
+        function solveLinearSystem(A, b) {
+            const p = b.length;
+            const M = A.map((row, i) => [...row, b[i]]);
+            for (let k = 0; k < p; k++) {
+                let maxRow = k;
+                let maxVal = Math.abs(M[k][k]);
+                for (let r = k + 1; r < p; r++) {
+                    if (Math.abs(M[r][k]) > maxVal) {
+                        maxVal = Math.abs(M[r][k]);
+                        maxRow = r;
+                    }
+                }
+                if (maxVal < 1e-12) return null;
+                if (maxRow !== k) {
+                    const tmp = M[k]; M[k] = M[maxRow]; M[maxRow] = tmp;
+                }
+                const pivot = M[k][k];
+                for (let r = k + 1; r < p; r++) {
+                    const factor = M[r][k] / pivot;
+                    for (let c = k; c <= p; c++) {
+                        M[r][c] -= factor * M[k][c];
+                    }
+                }
+            }
+            const x = new Array(p).fill(0);
+            for (let i = p - 1; i >= 0; i--) {
+                let sum = M[i][p];
+                for (let j = i + 1; j < p; j++) sum -= M[i][j] * x[j];
+                x[i] = sum / M[i][i];
+            }
+            return x;
+        }
+
+        // หา Inverse ของเมทริกซ์ A ด้วย Gauss-Jordan Elimination + Partial Pivoting
+        function invertMatrix(A) {
+            const p = A.length;
+            const aug = A.map((row, i) => {
+                const ident = new Array(p).fill(0);
+                ident[i] = 1;
+                return [...row, ...ident];
+            });
+            for (let k = 0; k < p; k++) {
+                let maxRow = k;
+                let maxVal = Math.abs(aug[k][k]);
+                for (let r = k + 1; r < p; r++) {
+                    if (Math.abs(aug[r][k]) > maxVal) {
+                        maxVal = Math.abs(aug[r][k]);
+                        maxRow = r;
+                    }
+                }
+                if (maxVal < 1e-12) return null;
+                if (maxRow !== k) {
+                    const tmp = aug[k]; aug[k] = aug[maxRow]; aug[maxRow] = tmp;
+                }
+                const pivot = aug[k][k];
+                for (let c = 0; c < 2 * p; c++) aug[k][c] /= pivot;
+                for (let r = 0; r < p; r++) {
+                    if (r === k) continue;
+                    const factor = aug[r][k];
+                    for (let c = 0; c < 2 * p; c++) aug[r][c] -= factor * aug[k][c];
+                }
+            }
+            return aug.map(row => row.slice(p));
+        }
+
+        // คำนวณ Unit Deviance ของการแจกแจงปัวซง
+        function poissonUnitDeviance(y, mu) {
+            const safeMu = Math.max(mu, 1e-12);
+            if (y <= 0) return 2 * safeMu;
+            return 2 * (y * Math.log(y / safeMu) - (y - safeMu));
+        }
+
+        // คำนวณ Quantile (linear interpolation)
+        function calcQuantile(sortedArr, q) {
+            if (sortedArr.length === 0) return 0;
+            const pos = (sortedArr.length - 1) * q;
+            const base = Math.floor(pos);
+            const rest = pos - base;
+            if (sortedArr[base + 1] !== undefined) {
+                return sortedArr[base] + rest * (sortedArr[base + 1] - sortedArr[base]);
+            }
+            return sortedArr[base];
+        }
+
+        /**
+         * ประมาณค่า Multivariate Quasi-Poisson GLM (Log-link) ด้วย Step-halving IRLS
+         * ควบคุมตัวแปรกวน: เดือน/ฤดูกาล (Dummy Variables) และแนวโน้มเวลาต่อเนื่อง (Standardized Time Trend)
+         */
+        function fitMultivariateQuasiPoisson(rows, options) {
+            const n = rows.length;
+            const warnings = [];
+
+            if (n < 5) {
+                return { error: 'จำนวนวันข้อมูลน้อยเกินไปสำหรับการวิเคราะห์ GLM (ต้องอย่างน้อย 5 วัน)' };
+            }
+
+            let sumY = 0, sumPM = 0, sumDay = 0;
+            for (let i = 0; i < n; i++) {
+                sumY += rows[i].y;
+                sumPM += rows[i].pm;
+                sumDay += rows[i].dayIndex;
+            }
+            const meanY = sumY / n;
+            const meanPM = sumPM / n;
+            const meanDay = sumDay / n;
+
+            if (sumY === 0) {
+                return { error: 'ไม่พบผู้ป่วยเลย (จำนวนรวมเป็น 0) ในกลุ่มและช่วงเวลาที่เลือก' };
+            }
+
+            // ตรวจสอบความแปรปรวนของ PM2.5 (ป้องกันกรณีค่าฝุ่นคงที่เท่ากันทุกวัน)
+            let pmVar = 0, dayVar = 0;
+            for (let i = 0; i < n; i++) {
+                pmVar += Math.pow(rows[i].pm - meanPM, 2);
+                dayVar += Math.pow(rows[i].dayIndex - meanDay, 2);
+            }
+            if (pmVar < 1e-10) {
+                return { error: 'ค่า PM2.5 คงที่เท่ากันทุกวันในช่วงที่เลือก (เช่น ใช้ค่าเฉลี่ยรายเดือนเดียวกันทั้งหมด) จึงไม่สามารถวิเคราะห์ความสัมพันธ์ได้' };
+            }
+            const sdDay = Math.sqrt(dayVar / n);
+
+            // สำรวจข้อมูลแต่ละเดือนในช่วงที่กรอง
+            const monthStats = {};
+            rows.forEach(r => {
+                if (!monthStats[r.month]) monthStats[r.month] = { days: 0, totalY: 0 };
+                monthStats[r.month].days++;
+                monthStats[r.month].totalY += r.y;
+            });
+            const presentMonths = Object.keys(monthStats).map(Number).sort((a, b) => a - b);
+
+            // เลือกเดือนอ้างอิง (Reference Month) จากเดือนที่มีจำนวนผู้ป่วยมากที่สุด เพื่อความเสถียรของ Intercept
+            let refMonth = presentMonths[0];
+            presentMonths.forEach(m => {
+                if (monthStats[m].totalY > monthStats[refMonth].totalY) {
+                    refMonth = m;
+                }
+            });
+            const dummyMonths = presentMonths.filter(m => m !== refMonth);
+
+            // ตรวจสอบความเพียงพอของข้อมูลสำหรับตัวแปรควบคุมแต่ละชุด
+            let useTime = Boolean(options.adjustTime && sdDay > 0);
+            let useMonth = Boolean(options.adjustMonth && dummyMonths.length >= 1);
+
+            const requiredParams = 2 + (useTime ? 1 : 0) + (useMonth ? dummyMonths.length : 0);
+            if (useMonth && n <= requiredParams + 3) {
+                useMonth = false;
+                warnings.push('ช่วงข้อมูลสั้นเกินไปเมื่อเทียบกับจำนวนเดือนที่พบ จึงตัดตัวแปรควบคุมเดือนออกอัตโนมัติ');
+            }
+            if (useTime && n <= 2 + 1 + 3) {
+                useTime = false;
+                warnings.push('ช่วงข้อมูลสั้นเกินไปสำหรับการควบคุมแนวโน้มเวลา');
+            }
+
+            // นิยามชื่อตัวแปรและธงสำหรับการป้องกัน Separation (เดือนที่ทั้งเดือนไม่มีผู้ป่วยเลย)
+            const terms = [
+                { key: 'intercept', label: '(Intercept)', separated: false },
+                { key: 'pm25', label: 'PM2.5 (ต่อ +10 µg/m³)', separated: false }
+            ];
+            if (useTime) {
+                terms.push({ key: 'time', label: 'แนวโน้มเวลา (Time Trend, ต่อ 1 SD)', separated: false });
+            }
+            const zeroPatientMonths = [];
+            if (useMonth) {
+                dummyMonths.forEach(m => {
+                    const isSep = monthStats[m].totalY === 0;
+                    if (isSep) zeroPatientMonths.push(monthNamesShort[m - 1]);
+                    terms.push({
+                        key: `m_${m}`,
+                        month: m,
+                        label: `เดือน ${monthNamesShort[m - 1]} (เทียบ ${monthNamesShort[refMonth - 1]})`,
+                        separated: isSep
+                    });
+                });
+            }
+            if (zeroPatientMonths.length > 0) {
+                warnings.push(`พบเดือนที่ไม่มีผู้ป่วยเลย (${zeroPatientMonths.join(', ')}) จึงใส่ค่าปรับเสถียรขนาดเล็ก (ridge) เฉพาะตัวแปรเดือนนั้นเพื่อป้องกันค่า β → −∞`);
+            }
+
+            const p = terms.length;
+
+            // สร้าง Design Matrix X (n × p) และ Response Vector y
+            const X = new Array(n);
+            const yVec = new Array(n);
+            for (let i = 0; i < n; i++) {
+                const r = rows[i];
+                const rowX = new Array(p);
+                rowX[0] = 1;
+                rowX[1] = (r.pm - meanPM) / 10; // Centered PM2.5 ต่อหน่วย +10 µg/m³ -> exp(β₁) คือ RR₁₀ โดยตรง
+                let col = 2;
+                if (useTime) {
+                    rowX[col++] = (r.dayIndex - meanDay) / sdDay;
+                }
+                if (useMonth) {
+                    for (let j = 0; j < dummyMonths.length; j++) {
+                        rowX[col++] = (r.month === dummyMonths[j]) ? 1 : 0;
+                    }
+                }
+                X[i] = rowX;
+                yVec[i] = r.y;
+            }
+
+            // ฟังก์ชันคำนวณ Deviance รวมจากเวกเตอร์ β
+            const evalDeviance = (b) => {
+                let dev = 0;
+                for (let i = 0; i < n; i++) {
+                    let eta = 0;
+                    const xi = X[i];
+                    for (let j = 0; j < p; j++) eta += xi[j] * b[j];
+                    if (eta > 15) eta = 15;
+                    if (eta < -15) eta = -15;
+                    dev += poissonUnitDeviance(yVec[i], Math.exp(eta));
+                }
+                return dev;
+            };
+
+            // ค่าเริ่มต้น β₀ = ln(ȳ), βⱼ = 0
+            let beta = new Array(p).fill(0);
+            beta[0] = Math.log(meanY);
+            let currDev = evalDeviance(beta);
+            let usedGeneralRidge = false;
+            let iterations = 0;
+            let converged = false;
+
+            const assembleXtWX = (bVec, generalRidge = 0) => {
+                const A = Array.from({ length: p }, () => new Array(p).fill(0));
+                const rhs = new Array(p).fill(0);
+                for (let i = 0; i < n; i++) {
+                    const xi = X[i];
+                    let eta = 0;
+                    for (let j = 0; j < p; j++) eta += xi[j] * bVec[j];
+                    if (eta > 15) eta = 15;
+                    if (eta < -15) eta = -15;
+                    const mu = Math.exp(eta);
+                    const w = Math.max(mu, 1e-8);
+                    const z = eta + (yVec[i] - mu) / w;
+
+                    for (let j = 0; j < p; j++) {
+                        const wxj = w * xi[j];
+                        if (wxj === 0) continue;
+                        rhs[j] += wxj * z;
+                        for (let k = j; k < p; k++) {
+                            if (xi[k] !== 0) A[j][k] += wxj * xi[k];
+                        }
+                    }
+                }
+                for (let j = 0; j < p; j++) {
+                    for (let k = j + 1; k < p; k++) A[k][j] = A[j][k];
+                    if (terms[j].separated) A[j][j] += 1e-4;
+                    if (j > 0 && generalRidge > 0) A[j][j] += generalRidge;
+                }
+                return { A, rhs };
+            };
+
+            // วนลูป Step-halving IRLS (สูงสุด 50 รอบ)
+            for (let iter = 1; iter <= 50; iter++) {
+                iterations = iter;
+                let { A, rhs } = assembleXtWX(beta, usedGeneralRidge ? 1e-5 : 0);
+                let betaCandidate = solveLinearSystem(A, rhs);
+
+                if (!betaCandidate || betaCandidate.some(v => !Number.isFinite(v))) {
+                    usedGeneralRidge = true;
+                    ({ A, rhs } = assembleXtWX(beta, 1e-4));
+                    betaCandidate = solveLinearSystem(A, rhs);
+                    if (!betaCandidate || betaCandidate.some(v => !Number.isFinite(v))) break;
+                }
+
+                // Step-halving หาก Deviance ไม่ลดลง
+                let step = 1;
+                let nextBeta = betaCandidate;
+                let nextDev = evalDeviance(nextBeta);
+                let halvings = 0;
+                while ((!Number.isFinite(nextDev) || nextDev > currDev + 1e-6) && halvings < 15) {
+                    step *= 0.5;
+                    nextBeta = beta.map((val, j) => val + step * (betaCandidate[j] - val));
+                    nextDev = evalDeviance(nextBeta);
+                    halvings++;
+                }
+
+                let maxDiff = 0;
+                for (let j = 0; j < p; j++) {
+                    const diff = Math.abs(nextBeta[j] - beta[j]);
+                    if (diff > maxDiff) maxDiff = diff;
+                }
+                beta = nextBeta;
+                const devDiff = Math.abs(currDev - nextDev);
+                currDev = nextDev;
+
+                if (maxDiff < 1e-7 && devDiff < 1e-7) {
+                    converged = true;
+                    break;
+                }
+            }
+
+            if (usedGeneralRidge) {
+                warnings.push('พบความสัมพันธ์ร่วมสูงระหว่างตัวแปรควบคุม (Multicollinearity) จึงเพิ่มการปรับเสถียร Ridge ขนาดเล็กอัตโนมัติ');
+            }
+            if (!converged) {
+                warnings.push('การวนลูป IRLS ยังไม่ลู่เข้าอย่างสมบูรณ์ภายใน 50 รอบ ควรตีความผลอย่างระมัดระวัง');
+            }
+
+            // คำนวณ Goodness-of-Fit Statistics (ข้อ 3.1.4)
+            let nullDeviance = 0;
+            let residualDeviance = 0;
+            let pearsonChi2 = 0;
+            const muVec = new Array(n);
+            const rawResiduals = new Array(n);
+
+            for (let i = 0; i < n; i++) {
+                let eta = 0;
+                const xi = X[i];
+                for (let j = 0; j < p; j++) eta += xi[j] * beta[j];
+                if (eta > 15) eta = 15;
+                if (eta < -15) eta = -15;
+                const mu = Math.exp(eta);
+                muVec[i] = mu;
+
+                nullDeviance += poissonUnitDeviance(yVec[i], meanY);
+                const uDev = poissonUnitDeviance(yVec[i], mu);
+                residualDeviance += uDev;
+                pearsonChi2 += Math.pow(yVec[i] - mu, 2) / Math.max(mu, 1e-8);
+                rawResiduals[i] = Math.sign(yVec[i] - mu) * Math.sqrt(Math.max(0, uDev));
+            }
+
+            const dfNull = n - 1;
+            const dfResid = n - p;
+            if (dfResid <= 0) {
+                return { error: 'องศาอิสระคงเหลือ (df) ไม่เพียงพอสำหรับการคำนวณความแปรปรวน' };
+            }
+
+            const dispersionRaw = pearsonChi2 / dfResid;
+            // บังคับ φ̂_used >= 1 เพื่อไม่ให้ SE แคบเกินจริงกรณีเกิด Underdispersion
+            const dispersionUsed = Math.max(1, dispersionRaw);
+            const pseudoR2 = nullDeviance > 0 ? Math.max(0, 1 - (residualDeviance / nullDeviance)) : 0;
+
+            // หา Variance-Covariance Matrix: Cov(β) = φ̂_used * (XᵀWX)⁻¹
+            const finalInfo = assembleXtWX(beta, usedGeneralRidge ? 1e-5 : 0);
+            let invA = invertMatrix(finalInfo.A);
+            if (!invA) {
+                usedGeneralRidge = true;
+                const fallbackInfo = assembleXtWX(beta, 1e-4);
+                invA = invertMatrix(fallbackInfo.A);
+                if (!invA) {
+                    return { error: 'ไม่สามารถคำนวณ Covariance Matrix ได้เนื่องจากตัวแปรซ้ำซ้อนกันมากเกินไป' };
+                }
+            }
+
+            const tCrit = tCritical95(dfResid);
+            const coefTable = terms.map((term, j) => {
+                const est = beta[j];
+                const diagVal = invA[j][j];
+                const se = Math.sqrt(Math.max(0, dispersionUsed * diagVal));
+                const tVal = se > 0 ? est / se : 0;
+                const pVal = studentTPValue(tVal, dfResid);
+                const rr = term.key === 'intercept' ? null : Math.exp(est);
+                const ciLow = term.key === 'intercept' ? null : Math.exp(est - tCrit * se);
+                const ciHigh = term.key === 'intercept' ? null : Math.exp(est + tCrit * se);
+                return { ...term, est, se, tVal, pVal, rr, ciLow, ciHigh };
+            });
+
+            // สรุป Deviance Residuals และนับค่าผิดปกติ (Standardized r* = r_D / √φ̂_used)
+            const sortedRaw = [...rawResiduals].sort((a, b) => a - b);
+            const sqrtPhi = Math.sqrt(dispersionUsed);
+            let outlier2Count = 0;
+            let outlier3Count = 0;
+            const residualPoints = rows.map((r, i) => {
+                const stdR = rawResiduals[i] / sqrtPhi;
+                if (Math.abs(stdR) > 2) outlier2Count++;
+                if (Math.abs(stdR) > 3) outlier3Count++;
+                return {
+                    x: i,
+                    y: stdR,
+                    rawRes: rawResiduals[i],
+                    actual: r.y,
+                    fitted: muVec[i],
+                    pm: r.pm,
+                    dateLabel: r.dateLabel
+                };
+            });
+
+            const pmRow = coefTable[1]; // Index 1 คือ PM2.5 (+10 µg/m³)
+
+            return {
+                n,
+                p,
+                dfNull,
+                dfResid,
+                iterations,
+                converged,
+                useMonth,
+                useTime,
+                refMonth: useMonth ? monthNamesShort[refMonth - 1] : null,
+                monthCount: presentMonths.length,
+                irr10: pmRow.rr,
+                ciLow: pmRow.ciLow,
+                ciHigh: pmRow.ciHigh,
+                percent: (pmRow.rr - 1) * 100,
+                beta1: pmRow.est,
+                se1: pmRow.se,
+                tStat: pmRow.tVal,
+                pValue: pmRow.pVal,
+                isSignificant: pmRow.pVal < 0.05,
+                dispersionRaw,
+                dispersionUsed,
+                nullDeviance,
+                residualDeviance,
+                pseudoR2,
+                resSummary: {
+                    min: calcQuantile(sortedRaw, 0),
+                    q1: calcQuantile(sortedRaw, 0.25),
+                    median: calcQuantile(sortedRaw, 0.5),
+                    q3: calcQuantile(sortedRaw, 0.75),
+                    max: calcQuantile(sortedRaw, 1),
+                    outlier2Count,
+                    outlier3Count
+                },
+                residualPoints,
+                coefTable,
+                warnings
+            };
+        }
+
+        // ฟังก์ชันช่วยฟอร์แมต p-value
+        function formatPValue(p) {
+            if (!Number.isFinite(p)) return '-';
+            if (p < 0.001) return '< 0.001';
+            return p.toFixed(3);
+        }
+
+        // ============================================================
+        // 5. ตัวกรองและการอัปเดต KPI / กราฟ / ตารางวินิจฉัยโมเดล
+        // ============================================================
         function setDiseaseFilter(diseaseKey, btn) {
             document.querySelectorAll('[data-disease]').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
@@ -965,30 +2096,36 @@
         }
 
         function applyDateFilter() {
-            if(rawData.length === 0) return;
+            if (rawData.length === 0) return;
 
-            const sDay = parseInt(document.getElementById('startDay').value);
-            const sMonth = parseInt(document.getElementById('startMonth').value) - 1;
-            const sYear = parseInt(document.getElementById('startYear').value) - 543;
-            const eDay = parseInt(document.getElementById('endDay').value);
-            const eMonth = parseInt(document.getElementById('endMonth').value) - 1;
-            const eYear = parseInt(document.getElementById('endYear').value) - 543;
+            const sYearCE = parseInt(document.getElementById('startYear').value, 10) - 543;
+            const sMonth = parseInt(document.getElementById('startMonth').value, 10);
+            const maxSDay = new Date(sYearCE, sMonth, 0).getDate();
+            const sDay = Math.min(parseInt(document.getElementById('startDay').value, 10), maxSDay);
 
-            const startTimestamp = new Date(sYear, sMonth, sDay).getTime();
-            const endTimestamp = new Date(eYear, eMonth, eDay, 23, 59, 59).getTime();
+            const eYearCE = parseInt(document.getElementById('endYear').value, 10) - 543;
+            const eMonth = parseInt(document.getElementById('endMonth').value, 10);
+            const maxEDay = new Date(eYearCE, eMonth, 0).getDate();
+            const eDay = Math.min(parseInt(document.getElementById('endDay').value, 10), maxEDay);
 
-            filteredData = rawData.filter(d => d.timestamp >= startTimestamp && d.timestamp <= endTimestamp);
+            const startTimestamp = new Date(sYearCE, sMonth - 1, sDay, 0, 0, 0).getTime();
+            const endTimestamp = new Date(eYearCE, eMonth - 1, eDay, 23, 59, 59).getTime();
 
-            if(filteredData.length === 0) {
-                alert("ไม่พบข้อมูลในช่วงเวลาที่เลือก");
+            if (startTimestamp > endTimestamp) {
+                showToast('วันที่เริ่มต้นต้องไม่มากกว่าวันที่สิ้นสุด', 'warning');
                 return;
             }
 
-            const sMonthText = document.getElementById('startMonth').options[document.getElementById('startMonth').selectedIndex].text;
-            const eMonthText = document.getElementById('endMonth').options[document.getElementById('endMonth').selectedIndex].text;
-            const daysDiff = Math.ceil((endTimestamp - startTimestamp) / (1000 * 3600 * 24));
-            
-            currentRangeLabel = `${sDay} ${sMonthText} ${sYear+543} - ${eDay} ${eMonthText} ${eYear+543} (${daysDiff} วัน)`;
+            filteredData = rawData.filter(d => d.timestamp >= startTimestamp && d.timestamp <= endTimestamp);
+
+            if (filteredData.length === 0) {
+                showToast('ไม่พบข้อมูลในช่วงเวลาที่เลือก', 'warning');
+                return;
+            }
+
+            const first = filteredData[0];
+            const last = filteredData[filteredData.length - 1];
+            currentRangeLabel = `${first.day} ${monthNamesFull[first.month - 1]} ${first.year + 543} - ${last.day} ${monthNamesFull[last.month - 1]} ${last.year + 543} (${filteredData.length} วัน)`;
 
             updateDashboardKPIs();
             updateChartData();
@@ -997,162 +2134,280 @@
         function updateDashboardKPIs() {
             let sumR = 0, sumE = 0, sumC = 0, sumS = 0;
             let sumY97 = 0, sumZ581 = 0, sumY96 = 0;
+            let zeroVisitDays = 0;
 
             filteredData.forEach(row => {
-                sumR += (row.Resp_All || 0);
-                sumE += (row.Eye_All || 0);
-                sumC += (row.Cardio_All || 0);
-                sumS += (row.Skin_All || 0);
+                const r = row.Resp_All || 0;
+                const e = row.Eye_All || 0;
+                const c = row.Cardio_All || 0;
+                const s = row.Skin_All || 0;
+                if ((r + e + c + s) === 0) zeroVisitDays++;
+
+                sumR += r; sumE += e; sumC += c; sumS += s;
                 sumY97 += (row.Y97_Count || 0);
                 sumZ581 += (row.Z581_Count || 0);
                 sumY96 += (row.Y96_Count || 0);
             });
 
             const totalAll = sumR + sumE + sumC + sumS;
-            document.getElementById('kpiTotalPatients').innerText = totalAll;
+            document.getElementById('kpiTotalPatients').innerText = totalAll.toLocaleString('th-TH');
+            document.getElementById('kpiCalendarInfo').innerText = `ปฏิทินครบ ${filteredData.length.toLocaleString('th-TH')} วัน (เติมวันผู้ป่วย=0: ${zeroVisitDays.toLocaleString('th-TH')} วัน)`;
 
             const maxDisease = Math.max(sumR, sumE, sumC, sumS);
             let topName = "-";
-            if(maxDisease > 0) {
-                if(maxDisease === sumR) topName = "ทางเดินหายใจ";
-                else if(maxDisease === sumE) topName = "ตาอักเสบ";
-                else if(maxDisease === sumC) topName = "หัวใจและหลอดเลือด";
-                else if(maxDisease === sumS) topName = "ผิวหนังอักเสบ";
+            if (maxDisease > 0) {
+                if (maxDisease === sumR) topName = "ทางเดินหายใจ";
+                else if (maxDisease === sumE) topName = "ตาอักเสบ";
+                else if (maxDisease === sumC) topName = "หัวใจและหลอดเลือด";
+                else if (maxDisease === sumS) topName = "ผิวหนังอักเสบ";
             }
             document.getElementById('kpiTopDisease').innerText = topName;
-            document.getElementById('kpiTopDiseaseCount').innerText = maxDisease > 0 ? `${maxDisease} ครั้ง` : '-';
+            document.getElementById('kpiTopDiseaseCount').innerText = maxDisease > 0 ? `${maxDisease.toLocaleString('th-TH')} ครั้ง` : '-';
 
-            document.getElementById('sumResp').innerText = sumR;
-            document.getElementById('sumEye').innerText = sumE;
-            document.getElementById('sumCardio').innerText = sumC;
-            document.getElementById('sumSkin').innerText = sumS;
+            document.getElementById('sumResp').innerText = sumR.toLocaleString('th-TH');
+            document.getElementById('sumEye').innerText = sumE.toLocaleString('th-TH');
+            document.getElementById('sumCardio').innerText = sumC.toLocaleString('th-TH');
+            document.getElementById('sumSkin').innerText = sumS.toLocaleString('th-TH');
 
-            document.getElementById('sumY97').innerText = sumY97;
-            document.getElementById('sumZ581').innerText = sumZ581;
-            document.getElementById('sumY96').innerText = sumY96;
+            document.getElementById('sumY97').innerText = sumY97.toLocaleString('th-TH');
+            document.getElementById('sumZ581').innerText = sumZ581.toLocaleString('th-TH');
+            document.getElementById('sumY96').innerText = sumY96.toLocaleString('th-TH');
         }
 
-        function quasiPoissonIRLS(xArr, yArr) {
-            let n = xArr.length;
-            if (n < 3) return null;
-            let sumY = yArr.reduce((a, b) => a + b, 0);
-            let meanY = sumY / n;
-            if (meanY === 0) return null;
+        function resetDiagnosticsUI(message) {
+            document.getElementById('diagDispersion').innerText = '-';
+            document.getElementById('diagDispBadge').innerText = '-';
+            document.getElementById('diagDispBadge').className = 'status-chip chip-blue';
+            document.getElementById('diagDispSub').innerText = 'ไม่สามารถคำนวณได้';
+            document.getElementById('diagNullDev').innerText = '-';
+            document.getElementById('diagNullDf').innerText = 'df = -';
+            document.getElementById('diagResidDev').innerText = '-';
+            document.getElementById('diagResidDf').innerText = 'df = -';
+            document.getElementById('diagResidSub').innerText = '-';
+            document.getElementById('diagPseudoR2').innerText = '-';
+            document.getElementById('diagR2Badge').innerText = '-';
+            ['resMin', 'resQ1', 'resMed', 'resQ3', 'resMax'].forEach(id => document.getElementById(id).innerText = '-');
+            document.getElementById('outlier2Chip').innerText = '|r*| > 2: - วัน';
+            document.getElementById('outlier3Chip').innerText = '|r*| > 3: - วัน';
+            document.getElementById('coefTableBody').innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted);">${message}</td></tr>`;
+            residualChart.data.datasets = [];
+            residualChart.update();
+        }
 
-            let beta0 = Math.log(meanY), beta1 = 0;
-            for (let iter = 0; iter < 10; iter++) {
-                let sumW=0, sumWX=0, sumWY=0, sumWXX=0, sumWXY=0;
-                for (let i = 0; i < n; i++) {
-                    let eta = beta0 + beta1 * xArr[i];
-                    let mu = Math.exp(eta);
-                    if(mu < 1e-5) mu = 1e-5;
-                    let w = mu;
-                    let z = eta + (yArr[i] - mu) / mu;
-                    
-                    sumW += w; sumWX += w * xArr[i]; sumWY += w * z;
-                    sumWXX += w * xArr[i] * xArr[i]; sumWXY += w * xArr[i] * z;
-                }
-                let det = sumW * sumWXX - sumWX * sumWX;
-                if (Math.abs(det) < 1e-10) break;
-                
-                let newBeta0 = (sumWXX * sumWY - sumWX * sumWXY) / det;
-                let newBeta1 = (sumW * sumWXY - sumWX * sumWY) / det;
-                if (Math.abs(newBeta0 - beta0) < 1e-6 && Math.abs(newBeta1 - beta1) < 1e-6) break;
-                beta0 = newBeta0; beta1 = newBeta1;
+        function renderDiagnosticsUI(stats) {
+            // แสดง Notice หากมีข้อควรระวังหรือการปรับเสถียรอัตโนมัติ
+            const noticeEl = document.getElementById('diagNotice');
+            if (stats.warnings && stats.warnings.length > 0) {
+                noticeEl.style.display = 'flex';
+                document.getElementById('diagNoticeText').innerText = stats.warnings.join(' • ');
+            } else {
+                noticeEl.style.display = 'none';
             }
 
-            let pearsonChi2 = 0, sumW = 0, sumWX = 0;
-            for (let i = 0; i < n; i++) {
-                let mu = Math.exp(beta0 + beta1 * xArr[i]);
-                pearsonChi2 += Math.pow(yArr[i] - mu, 2) / mu;
-                sumW += mu; sumWX += mu * xArr[i];
+            // 1. Dispersion Parameter (φ̂)
+            document.getElementById('diagDispersion').innerText = stats.dispersionRaw.toFixed(3);
+            const dispBadge = document.getElementById('diagDispBadge');
+            const dispSub = document.getElementById('diagDispSub');
+            if (stats.dispersionRaw > 1.2) {
+                dispBadge.innerText = 'Overdispersion';
+                dispBadge.className = 'status-chip chip-warn';
+                dispSub.innerText = `Pearson χ²/df > 1 · ปรับแก้ SE ด้วย φ̂ = ${stats.dispersionUsed.toFixed(3)}`;
+            } else if (stats.dispersionRaw < 1.0) {
+                dispBadge.innerText = 'Underdispersion';
+                dispBadge.className = 'status-chip chip-blue';
+                dispSub.innerText = `ค่าดิบ < 1 · คงใช้ φ̂ = 1.000 เพื่อไม่ให้ SE แคบเกินจริง`;
+            } else {
+                dispBadge.innerText = '≈ Equidispersion';
+                dispBadge.className = 'status-chip chip-ok';
+                dispSub.innerText = `ใกล้เคียงสมมติฐาน Poisson (ใช้ φ̂ = ${stats.dispersionUsed.toFixed(3)})`;
             }
-            
-            let dispersion = pearsonChi2 / (n - 2);
-            if (dispersion < 1) dispersion = 1;
 
-            let meanXW = sumWX / sumW, sumDev = 0;
-            for (let i = 0; i < n; i++) {
-                let mu = Math.exp(beta0 + beta1 * xArr[i]);
-                sumDev += mu * Math.pow(xArr[i] - meanXW, 2);
-            }
-            
-            let seBeta1 = Math.sqrt(dispersion / sumDev);
-            let tStat = beta1 / seBeta1;
-            let isSig = Math.abs(tStat) > 1.96;
-            
-            let irr10 = Math.exp(beta1 * 10);
-            return { irr10, percent: (irr10 - 1) * 100, isSignificant: isSig, beta1 };
+            // 2. Null & Residual Deviance
+            document.getElementById('diagNullDev').innerText = stats.nullDeviance.toLocaleString('en-US', { maximumFractionDigits: 1 });
+            document.getElementById('diagNullDf').innerText = `df₀ = ${stats.dfNull}`;
+
+            document.getElementById('diagResidDev').innerText = stats.residualDeviance.toLocaleString('en-US', { maximumFractionDigits: 1 });
+            document.getElementById('diagResidDf').innerText = `df = ${stats.dfResid}`;
+            const devDropPct = stats.nullDeviance > 0 ? ((stats.nullDeviance - stats.residualDeviance) / stats.nullDeviance) * 100 : 0;
+            document.getElementById('diagResidSub').innerText = `ลดลง ${Math.max(0, devDropPct).toFixed(1)}% จาก Null Deviance (${stats.p} พารามิเตอร์)`;
+
+            // 3. Pseudo R² (Deviance)
+            document.getElementById('diagPseudoR2').innerText = `${(stats.pseudoR2 * 100).toFixed(1)}%`;
+            const r2Badge = document.getElementById('diagR2Badge');
+            r2Badge.innerText = `R² = ${stats.pseudoR2.toFixed(3)}`;
+            r2Badge.className = stats.pseudoR2 >= 0.3 ? 'status-chip chip-ok' : (stats.pseudoR2 >= 0.1 ? 'status-chip chip-blue' : 'status-chip chip-warn');
+
+            // 4. Deviance Residuals Summary & Chart
+            document.getElementById('resMin').innerText = stats.resSummary.min.toFixed(2);
+            document.getElementById('resQ1').innerText = stats.resSummary.q1.toFixed(2);
+            document.getElementById('resMed').innerText = stats.resSummary.median.toFixed(2);
+            document.getElementById('resQ3').innerText = stats.resSummary.q3.toFixed(2);
+            document.getElementById('resMax').innerText = stats.resSummary.max.toFixed(2);
+
+            document.getElementById('outlier2Chip').innerText = `|r*| > 2: ${stats.resSummary.outlier2Count} วัน`;
+            document.getElementById('outlier3Chip').innerText = `|r*| > 3: ${stats.resSummary.outlier3Count} วัน`;
+
+            residualChart.data.datasets = [{
+                label: 'Standardized Deviance Residual',
+                data: stats.residualPoints,
+                pointBackgroundColor: stats.residualPoints.map(pt =>
+                    Math.abs(pt.y) > 3 ? '#ef4444' : (Math.abs(pt.y) > 2 ? '#f59e0b' : 'rgba(2, 132, 199, 0.55)')
+                ),
+                pointBorderColor: 'transparent',
+                pointRadius: stats.residualPoints.map(pt =>
+                    Math.abs(pt.y) > 3 ? 4.5 : (Math.abs(pt.y) > 2 ? 3.5 : 2.3)
+                )
+            }];
+            residualChart.update();
+
+            // 5. Coefficient Table
+            const tbody = document.getElementById('coefTableBody');
+            tbody.innerHTML = stats.coefTable.map(c => {
+                const sigStar = c.pVal < 0.001 ? '***' : (c.pVal < 0.01 ? '**' : (c.pVal < 0.05 ? '*' : ''));
+                const rrCell = c.rr === null ? '-' : `${c.rr.toFixed(3)} (${c.ciLow.toFixed(3)}–${c.ciHigh.toFixed(3)})`;
+                const rowClass = c.key === 'pm25' ? 'highlight-pm' : '';
+                return `
+                    <tr class="${rowClass}">
+                        <td>${c.label}${c.separated ? ' <span style="font-size:10px;color:#b45309;">(0 เคส)</span>' : ''}</td>
+                        <td>${c.est.toFixed(4)}</td>
+                        <td>${c.se.toFixed(4)}</td>
+                        <td>${c.tVal.toFixed(3)}</td>
+                        <td>${formatPValue(c.pVal)}<span class="sig-star">${sigStar}</span></td>
+                        <td>${rrCell}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            const adjList = ['PM2.5'];
+            if (stats.useMonth) adjList.push(`เดือน (อ้างอิง ${stats.refMonth})`);
+            if (stats.useTime) adjList.push('แนวโน้มเวลา');
+            document.getElementById('diagModelSpec').innerText =
+                `สมการ: log(μ) ~ ${adjList.join(' + ')} · IRLS ${stats.iterations} รอบ (${stats.converged ? 'ลู่เข้า' : 'ไม่ลู่เข้า'}) · ข้อมูล ${stats.n} วัน`;
         }
 
         function updateChartData() {
-            if(filteredData.length === 0) return;
-            document.getElementById('activeFilterLabel').innerText = `แสดงผล: [${diseaseNames[currentDisease]}] × [${popNames[currentPop]}] | ช่วงเวลา: ${currentRangeLabel}`;
+            if (filteredData.length === 0) return;
 
-            let lagDays = parseInt(document.getElementById('lagSelect').value);
-            let excludeWeekend = document.getElementById('excludeWeekend').checked;
+            const lagDays = parseInt(document.getElementById('lagSelect').value, 10);
+            const excludeWeekend = document.getElementById('excludeWeekend').checked;
+            const adjustMonth = document.getElementById('adjustMonth').checked;
+            const adjustTime = document.getElementById('adjustTime').checked;
 
-            let pmDict = {};
-            rawData.forEach(r => pmDict[r.timestamp] = r.PM25);
+            document.getElementById('activeFilterLabel').innerText =
+                `แสดงผล: [${diseaseNames[currentDisease]}] × [${popNames[currentPop]}] | ช่วงเวลา: ${currentRangeLabel}`;
 
-            let xArr = [], yArr = [];
-            let grouped = {};
-            const daysDiff = Math.ceil((filteredData[filteredData.length-1].timestamp - filteredData[0].timestamp) / (1000 * 3600 * 24));
-            let mode = daysDiff > 365 ? 'month' : (daysDiff > 31 ? 'week' : 'day');
-            const monthNames = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+            const modelRows = [];
+            let missingPMCount = 0;
+            let zeroCaseDaysInModel = 0;
+            let weekendSkipped = 0;
+
+            const grouped = {};
+            const daysDiff = Math.ceil((filteredData[filteredData.length - 1].timestamp - filteredData[0].timestamp) / (1000 * 3600 * 24));
+            const mode = daysDiff > 365 ? 'month' : (daysDiff > 31 ? 'week' : 'day');
 
             filteredData.forEach(row => {
-                let d = new Date(row.timestamp);
-                
-                if (excludeWeekend && (d.getDay() === 0 || d.getDay() === 6)) return;
-
-                let targetTime = row.timestamp - (lagDays * 24 * 60 * 60 * 1000);
-                let lagPM = pmDict[targetTime];
-                let pCount = currentDisease === 'all' 
-                    ? (row[`Resp_${currentPop}`]||0) + (row[`Eye_${currentPop}`]||0) + (row[`Cardio_${currentPop}`]||0) + (row[`Skin_${currentPop}`]||0)
-                    : (row[`${currentDisease}_${currentPop}`]||0);
-
-                if (lagPM !== undefined) {
-                    xArr.push(lagPM);
-                    yArr.push(pCount);
+                // ตัดวันเสาร์-อาทิตย์หากผู้ใช้เลือก
+                if (excludeWeekend && (row.dayOfWeek === 0 || row.dayOfWeek === 6)) {
+                    weekendSkipped++;
+                    return;
                 }
 
-                let key = mode === 'month' ? `${monthNames[d.getMonth()]} ${d.getFullYear() + 543}` :
-                          mode === 'week' ? `สัปดาห์ที่ ${Math.floor((row.timestamp - filteredData[0].timestamp)/(86400000*7))+1} (${monthNames[d.getMonth()]})` :
-                          row.Date;
-                
-                if(!grouped[key]) grouped[key] = { pmSum: 0, pmCount: 0, patSum: 0 };
-                grouped[key].pmSum += (lagPM !== undefined ? lagPM : row.PM25);
-                grouped[key].pmCount += 1;
+                // ดึงค่า PM2.5 ตาม Lag จาก Dictionary รายวัน/รายเดือนโดยตรง (ดึงข้ามขอบเขตวันได้)
+                const lagDateKey = shiftDateKey(row.dateKey, -lagDays);
+                const lagPMObj = lookupPM25(lagDateKey);
+                const lagPM = lagPMObj.value;
+
+                const pCount = currentDisease === 'all'
+                    ? (row[`Resp_${currentPop}`] || 0) + (row[`Eye_${currentPop}`] || 0) + (row[`Cardio_${currentPop}`] || 0) + (row[`Skin_${currentPop}`] || 0)
+                    : (row[`${currentDisease}_${currentPop}`] || 0);
+
+                if (lagPM !== null) {
+                    if (pCount === 0) zeroCaseDaysInModel++;
+                    modelRows.push({
+                        y: pCount,
+                        pm: lagPM,
+                        dayIndex: row.dayIndex,
+                        month: row.month,
+                        dateLabel: row.Date
+                    });
+                } else {
+                    missingPMCount++;
+                }
+
+                // จัดกลุ่มเพื่อแสดงผลบนกราฟแนวโน้ม
+                const key = mode === 'month'
+                    ? `${monthNamesShort[row.month - 1]} ${row.year + 543}`
+                    : mode === 'week'
+                        ? `สัปดาห์ที่ ${Math.floor((row.timestamp - filteredData[0].timestamp) / (86400000 * 7)) + 1} (${monthNamesShort[row.month - 1]})`
+                        : row.Date;
+
+                if (!grouped[key]) grouped[key] = { pmSum: 0, pmCount: 0, patSum: 0 };
+                if (lagPM !== null) {
+                    grouped[key].pmSum += lagPM;
+                    grouped[key].pmCount += 1;
+                }
                 grouped[key].patSum += pCount;
             });
 
-            let stats = quasiPoissonIRLS(xArr, yArr);
-            let irrText = "ข้อมูลไม่เพียงพอต่อการวิเคราะห์สถิติ";
-            let badgeClass = "risk-low", badgeIcon = "fa-circle-check", riskLabel = "ไม่มีข้อมูล";
+            // รัน Multivariate Quasi-Poisson GLM
+            const stats = fitMultivariateQuasiPoisson(modelRows, { adjustMonth, adjustTime });
 
-            if (stats) {
+            const insightBadge = document.getElementById('insightBadge');
+            const insightText = document.getElementById('insightText');
+            const insightMeta = document.getElementById('insightMeta');
+            const modelTypeBadge = document.getElementById('modelTypeBadge');
+
+            if (stats.error) {
+                insightBadge.className = 'risk-badge risk-neutral';
+                insightBadge.innerHTML = `<i class="fa-solid fa-circle-info"></i> ไม่สามารถคำนวณได้`;
+                insightText.innerText = stats.error;
+                insightMeta.innerHTML = `<span class="meta-pill">n = ${modelRows.length} วัน</span>`;
+                modelTypeBadge.innerText = 'Quasi-Poisson GLM';
+                resetDiagnosticsUI(stats.error);
+            } else {
+                const isMulti = stats.useMonth || stats.useTime;
+                modelTypeBadge.innerText = isMulti ? 'Multivariate Quasi-Poisson GLM' : 'Univariate Quasi-Poisson GLM';
+
+                const ciStr = `95% CI: ${stats.ciLow.toFixed(3)}–${stats.ciHigh.toFixed(3)}`;
+                const pStr = `p ${stats.pValue < 0.001 ? '< 0.001' : '= ' + stats.pValue.toFixed(3)}`;
+                let badgeClass = 'risk-neutral', badgeIcon = 'fa-minus-circle', riskLabel = 'ไม่มีนัยสำคัญ';
+
                 if (stats.isSignificant && stats.beta1 > 0) {
-                    irrText = `ทุกๆ 10 µg/m³ ที่เพิ่มขึ้น ส่งผลให้ผู้ป่วยเพิ่มขึ้น ${stats.percent.toFixed(1)}% อย่างมีนัยสำคัญ (RR = ${stats.irr10.toFixed(2)})`;
-                    badgeClass = stats.irr10 >= 1.1 ? 'risk-high' : 'risk-med';
-                    badgeIcon = stats.irr10 >= 1.1 ? 'fa-triangle-exclamation' : 'fa-circle-exclamation';
-                    riskLabel = "มีนัยสำคัญ (เพิ่มขึ้น)";
+                    insightText.innerText = `เมื่อ PM2.5 (Lag ${lagDays}) เพิ่มขึ้นทุก 10 µg/m³ ผู้ป่วยเพิ่มขึ้น ${stats.percent.toFixed(1)}% อย่างมีนัยสำคัญ (RR = ${stats.irr10.toFixed(3)}, ${ciStr}, ${pStr})`;
+                    badgeClass = stats.irr10 >= 1.10 ? 'risk-high' : 'risk-med';
+                    badgeIcon = stats.irr10 >= 1.10 ? 'fa-triangle-exclamation' : 'fa-circle-exclamation';
+                    riskLabel = 'มีนัยสำคัญ (เพิ่มขึ้น)';
                 } else if (stats.isSignificant && stats.beta1 < 0) {
-                    irrText = `ผู้ป่วยลดลง ${Math.abs(stats.percent).toFixed(1)}% อย่างมีนัยสำคัญ (สวนทางกับค่าฝุ่นที่เพิ่มขึ้น)`;
-                    riskLabel = "มีนัยสำคัญ (ลดลง)";
+                    insightText.innerText = `เมื่อ PM2.5 (Lag ${lagDays}) เพิ่มขึ้นทุก 10 µg/m³ ผู้ป่วยลดลง ${Math.abs(stats.percent).toFixed(1)}% อย่างมีนัยสำคัญ (RR = ${stats.irr10.toFixed(3)}, ${ciStr}, ${pStr})`;
+                    badgeClass = 'risk-info';
+                    badgeIcon = 'fa-arrow-trend-down';
+                    riskLabel = 'มีนัยสำคัญ (ลดลง)';
                 } else {
-                    irrText = `ไม่พบความสัมพันธ์ที่ชัดเจน ผู้ป่วยเปลี่ยน ${stats.percent.toFixed(1)}% แต่ไม่มีนัยสำคัญทางสถิติ (RR = ${stats.irr10.toFixed(2)})`;
-                    riskLabel = "ไม่มีนัยสำคัญ";
+                    insightText.innerText = `ไม่พบความสัมพันธ์ที่มีนัยสำคัญทางสถิติ: ผู้ป่วยเปลี่ยน ${stats.percent >= 0 ? '+' : ''}${stats.percent.toFixed(1)}% (RR = ${stats.irr10.toFixed(3)}, ${ciStr}, ${pStr})`;
+                    badgeClass = 'risk-low';
+                    badgeIcon = 'fa-circle-check';
+                    riskLabel = 'ไม่มีนัยสำคัญ';
                 }
+
+                insightBadge.className = `risk-badge ${badgeClass}`;
+                insightBadge.innerHTML = `<i class="fa-solid ${badgeIcon}"></i> ${riskLabel}`;
+
+                const metaPills = [
+                    `<span class="meta-pill"><i class="fa-regular fa-calendar"></i> n = ${stats.n.toLocaleString('th-TH')} วัน (df = ${stats.dfResid})</span>`,
+                    `<span class="meta-pill"><i class="fa-solid fa-0"></i> วันผู้ป่วย=0: ${zeroCaseDaysInModel.toLocaleString('th-TH')} วัน</span>`,
+                    `<span class="meta-pill"><i class="fa-solid fa-sliders"></i> ควบคุม: ${[stats.useMonth ? 'ฤดูกาล/เดือน' : null, stats.useTime ? 'แนวโน้มเวลา' : null].filter(Boolean).join(' + ') || 'ไม่ปรับแก้'}</span>`
+                ];
+                if (missingPMCount > 0) metaPills.push(`<span class="meta-pill">ไม่มีค่าฝุ่น: ${missingPMCount} วัน (ข้าม)</span>`);
+                if (excludeWeekend) metaPills.push(`<span class="meta-pill">ตัด ส.-อา.: ${weekendSkipped} วัน</span>`);
+                insightMeta.innerHTML = metaPills.join('');
+
+                renderDiagnosticsUI(stats);
             }
 
-            document.getElementById('insightBadge').className = `risk-badge ${badgeClass}`;
-            document.getElementById('insightBadge').innerHTML = `<i class="fa-solid ${badgeIcon}"></i> ${riskLabel}`;
-            document.getElementById('insightText').innerText = irrText;
-
-            let labels = Object.keys(grouped);
-            let pmData = labels.map(k => (grouped[k].pmSum / grouped[k].pmCount).toFixed(1));
-            let patientData = labels.map(k => grouped[k].patSum);
+            // อัปเดตกราฟหลัก
+            const labels = Object.keys(grouped);
+            const pmData = labels.map(k => grouped[k].pmCount > 0 ? Number((grouped[k].pmSum / grouped[k].pmCount).toFixed(1)) : null);
+            const patientData = labels.map(k => grouped[k].patSum);
 
             pmPatientChart.data.labels = labels;
             pmPatientChart.data.datasets = [
@@ -1164,19 +2419,20 @@
                     type: 'line',
                     yAxisID: 'y',
                     tension: 0.3,
-                    pointRadius: 4,
-                    borderWidth: 3,
+                    pointRadius: labels.length > 60 ? 1.5 : 3.5,
+                    borderWidth: 2.5,
                     order: 1
                 },
                 {
-                    label: `ค่าเฉลี่ย PM2.5 ${lagDays>0? '(Lag '+lagDays+')' : ''}`,
+                    label: `ค่าเฉลี่ย PM2.5${lagDays > 0 ? ' (Lag ' + lagDays + ')' : ''}`,
                     data: pmData,
-                    borderColor: '#9ca3af',
-                    backgroundColor: 'rgba(156, 163, 175, 0.4)',
+                    borderColor: '#94a3b8',
+                    backgroundColor: 'rgba(148, 163, 184, 0.35)',
                     fill: true,
+                    spanGaps: true,
                     type: 'line',
                     yAxisID: 'y1',
-                    tension: 0.4,
+                    tension: 0.35,
                     pointRadius: 0,
                     order: 2
                 }
@@ -1184,23 +2440,27 @@
             pmPatientChart.update();
         }
 
+        // ============================================================
+        // 6. ระบบตรวจสอบรหัสผ่านเข้าใช้งาน
+        // ============================================================
         function checkPassword() {
             const pass = document.getElementById('passInput').value;
             const correctPass = "0000";
+            const errEl = document.getElementById('loginErrorMsg');
 
             if (pass === correctPass) {
+                errEl.style.display = 'none';
                 document.getElementById('loginOverlay').style.display = 'none';
                 loadDataFromAPI();
             } else {
-                alert("รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่");
+                errEl.style.display = 'block';
                 document.getElementById('passInput').value = '';
+                document.getElementById('passInput').focus();
             }
         }
 
         document.getElementById('passInput').addEventListener('keypress', function (e) {
-            if (e.key === 'Enter') {
-                checkPassword();
-            }
+            if (e.key === 'Enter') checkPassword();
         });
     </script>
 </body>
