@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ระบบเฝ้าระวังผู้ป่วยจากภาวะ PM2.5 และโมเดลปัวซง</title>
-    <!-- Google Fonts: Prompt -->
-    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <!-- Google Fonts: Chakra Petch -->
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- Chart.js สำหรับกราฟแสดงผล -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- FontAwesome สำหรับไอคอน -->
@@ -31,12 +31,13 @@
             box-sizing: border-box;
             margin: 0;
             padding: 0;
-            font-family: 'Prompt', sans-serif;
+            font-family: 'Chakra Petch', sans-serif;
         }
 
         body {
             background-color: var(--bg-body);
             color: var(--text-main);
+            font-family: 'Chakra Petch', sans-serif;
             padding: 24px;
             max-width: 1400px;
             margin: 0 auto;
@@ -479,7 +480,7 @@
             position: fixed;
             top: 0; left: 0; width: 100%; height: 100%;
             background: rgba(255,255,255,0.8);
-            display: none; /* <--- ใส่ none แทน */
+            display: none;
             align-items: center;
             justify-content: center;
             z-index: 9999;
@@ -729,7 +730,7 @@
                         <span class="filter-group-label">ประชากร:</span>
                         <button class="chart-tab active" data-pop="All" onclick="setPopFilter('All', this)">ทุกกลุ่ม</button>
                         <button class="chart-tab" data-pop="Gen" onclick="setPopFilter('Gen', this)">ทั่วไป</button>
-                        <button class="chart-tab" data-pop="Child" onclick="setPopFilter('Child', this)">เด็ก(<5ปี)</button>
+                        <button class="chart-tab" data-pop="Child" onclick="setPopFilter('Child', this)">เด็ก(&lt;5ปี)</button>
                         <button class="chart-tab" data-pop="Elder" onclick="setPopFilter('Elder', this)">สูงอายุ</button>
                         <button class="chart-tab" data-pop="Preg" onclick="setPopFilter('Preg', this)">คนท้อง</button>
                     </div>
@@ -794,7 +795,10 @@
     </div>
 
     <script>
-        const API_URL = "https://script.google.com/macros/s/AKfycbwadrVlOYImVi6XSTOUL0-g1VqIyy2zH88cmjZYrKQ1eopUlo2ELYioeMY_cd2ZHolaYQ/exec"
+        // ตั้งค่าฟอนต์เริ่มต้นสำหรับ Chart.js ทั้งหมด
+        Chart.defaults.font.family = "'Chakra Petch', sans-serif";
+
+        const API_URL = "https://script.google.com/macros/s/AKfycbwadrVlOYImVi6XSTOUL0-g1VqIyy2zH88cmjZYrKQ1eopUlo2ELYioeMY_cd2ZHolaYQ/exec";
         
         let rawData = [];
         let filteredData = [];
@@ -822,10 +826,7 @@
             }
         });
 
-        // เปลี่ยนเป็นฟังก์ชันรอเรียกใช้
-        // เปลี่ยนเป็นฟังก์ชันรอเรียกใช้
         async function loadDataFromAPI() {
-            // โชว์ Loading หมุนๆ
             document.getElementById('loadingOverlay').style.display = 'flex';
             try {
                 const response = await fetch(API_URL);
@@ -836,8 +837,8 @@
                 const monthMap = {"ม.ค.":"01", "ก.พ.":"02", "มี.ค.":"03", "เม.ย.":"04", "พ.ค.":"05", "มิ.ย.":"06", "ก.ค.":"07", "ส.ค.":"08", "ก.ย.":"09", "ต.ค.":"10", "พ.ย.":"11", "ธ.ค.":"12"};
                 data.pmMonthly.slice(1).forEach(row => {
                     if (row.length < 3) return;
-                    let dateStr = row[1].trim(); // คอลัมน์ B (ม.ค. 2021)
-                    let pmVal = parseFloat(row[2]) || 0; // คอลัมน์ C
+                    let dateStr = row[1].trim();
+                    let pmVal = parseFloat(row[2]) || 0;
                     let parts = dateStr.split(" ");
                     if(parts.length >= 2) {
                         let m = monthMap[parts[0]];
@@ -850,8 +851,8 @@
                 let dailyPM = {};
                 data.pmDaily.slice(1).forEach(row => {
                     if (row.length < 2) return;
-                    let pmVal = parseFloat(row[0]) || 0; // คอลัมน์ A
-                    let dateStr = row[1].trim(); // คอลัมน์ B (เช่น 13/9/2026)
+                    let pmVal = parseFloat(row[0]) || 0;
+                    let dateStr = row[1].trim();
                     let parts = dateStr.split("/");
                     if(parts.length === 3) {
                         let d = parts[0].padStart(2, '0');
@@ -865,11 +866,11 @@
                 let agg = {};
                 data.patients.slice(1).forEach(row => {
                     if (row.length < 25) return;
-                    let dateStr = row[0].trim(); // คอลัมน์ A (วันที่)
-                    let icd10 = (row[19] || "").toUpperCase(); // คอลัมน์ T (ICD10)
-                    let disease = row[22] || ""; // คอลัมน์ W (กลุ่มโรค)
-                    let ageGroup = row[23] || ""; // คอลัมน์ X (กลุ่มอายุ)
-                    let preg = row[24] || ""; // คอลัมน์ Y (คนท้อง)
+                    let dateStr = row[0].trim();
+                    let icd10 = (row[19] || "").toUpperCase();
+                    let disease = row[22] || "";
+                    let ageGroup = row[23] || "";
+                    let preg = row[24] || "";
                     
                     let parts = dateStr.split("/");
                     if(parts.length !== 3) return;
@@ -877,13 +878,12 @@
                     let d = parts[0].padStart(2, '0');
                     let m = parts[1].padStart(2, '0');
                     let y = parseInt(parts[2]);
-                    if (y > 2400) y -= 543; // แปลง พ.ศ. เป็น ค.ศ. สำหรับ Timestamp
+                    if (y > 2400) y -= 543;
                     
                     let dateKey = `${y}-${m}-${d}`;
                     let monthKey = `${y}-${m}`;
                     
                     if (!agg[dateKey]) {
-                        // ดึงค่า PM2.5 รายวัน ถ้าไม่มีให้ใช้รายเดือน ถ้าไม่มีอีกให้เป็น 0
                         let pm = dailyPM[dateKey] !== undefined ? dailyPM[dateKey] : (monthlyPM[monthKey] || 0);
                         agg[dateKey] = {
                             timestamp: new Date(y, parseInt(m)-1, parseInt(d)).getTime(),
@@ -903,7 +903,6 @@
                     let isElder = ageGroup === "ผู้สูงอายุ";
                     let isPreg = preg === "ตั้งครรภ์";
                     
-                    // นับจำนวนตามกลุ่มโรค
                     if (disease.includes("ทางเดินหายใจ")) {
                         dayData.Resp_All++;
                         if (isGen) dayData.Resp_Gen++;
@@ -933,25 +932,23 @@
                         if (isPreg) dayData.Skin_Preg++;
                     }
                     
-                    // นับโรคร่วม
                     if (icd10.includes("Y97")) dayData.Y97_Count++;
                     if (icd10.includes("Z58.1")) dayData.Z581_Count++;
                     if (icd10.includes("Y96")) dayData.Y96_Count++;
                 });
 
-                // สรุปข้อมูลทั้งหมดเป็น Array เพื่อส่งให้ระบบฟิลเตอร์เดิมทำงานต่อ
                 rawData = Object.values(agg);
                 rawData.sort((a, b) => a.timestamp - b.timestamp);
                 
                 document.getElementById('loadingOverlay').style.display = 'none';
-                applyDateFilter(); // เรียกใช้งานการแสดงผลครั้งแรก
+                applyDateFilter();
                 
             } catch (error) {
                 console.error("Error Fetching Data: ", error);
                 alert("ไม่สามารถดึงข้อมูลจากฐานข้อมูลได้ กรุณาลองใหม่อีกครั้ง");
                 document.getElementById('loadingOverlay').style.display = 'none';
             }
-        };
+        }
 
         function setDiseaseFilter(diseaseKey, btn) {
             document.querySelectorAll('[data-disease]').forEach(b => b.classList.remove('active'));
@@ -998,7 +995,6 @@
         }
 
         function updateDashboardKPIs() {
-            // สรุปยอดรวมแต่ละโรค
             let sumR = 0, sumE = 0, sumC = 0, sumS = 0;
             let sumY97 = 0, sumZ581 = 0, sumY96 = 0;
 
@@ -1015,7 +1011,6 @@
             const totalAll = sumR + sumE + sumC + sumS;
             document.getElementById('kpiTotalPatients').innerText = totalAll;
 
-            // หากลุ่มโรคที่พบมากสุด
             const maxDisease = Math.max(sumR, sumE, sumC, sumS);
             let topName = "-";
             if(maxDisease > 0) {
@@ -1027,19 +1022,16 @@
             document.getElementById('kpiTopDisease').innerText = topName;
             document.getElementById('kpiTopDiseaseCount').innerText = maxDisease > 0 ? `${maxDisease} ครั้ง` : '-';
 
-            // อัปเดต 4 กล่องโรค
             document.getElementById('sumResp').innerText = sumR;
             document.getElementById('sumEye').innerText = sumE;
             document.getElementById('sumCardio').innerText = sumC;
             document.getElementById('sumSkin').innerText = sumS;
 
-            // อัปเดตโรคร่วม
             document.getElementById('sumY97').innerText = sumY97;
             document.getElementById('sumZ581').innerText = sumZ581;
             document.getElementById('sumY96').innerText = sumY96;
         }
 
-        // ฟังก์ชันคำนวณสมการ Quasi-Poisson (IRLS)
         function quasiPoissonIRLS(xArr, yArr) {
             let n = xArr.length;
             if (n < 3) return null;
@@ -1048,13 +1040,12 @@
             if (meanY === 0) return null;
 
             let beta0 = Math.log(meanY), beta1 = 0;
-            // วนลูปหาค่าสัมประสิทธิ์ (Max 10 รอบ)
             for (let iter = 0; iter < 10; iter++) {
                 let sumW=0, sumWX=0, sumWY=0, sumWXX=0, sumWXY=0;
                 for (let i = 0; i < n; i++) {
                     let eta = beta0 + beta1 * xArr[i];
                     let mu = Math.exp(eta);
-                    if(mu < 1e-5) mu = 1e-5; // กัน error 0
+                    if(mu < 1e-5) mu = 1e-5;
                     let w = mu;
                     let z = eta + (yArr[i] - mu) / mu;
                     
@@ -1070,7 +1061,6 @@
                 beta0 = newBeta0; beta1 = newBeta1;
             }
 
-            // คำนวณ Dispersion และค่าสถิติ
             let pearsonChi2 = 0, sumW = 0, sumWX = 0;
             for (let i = 0; i < n; i++) {
                 let mu = Math.exp(beta0 + beta1 * xArr[i]);
@@ -1079,7 +1069,7 @@
             }
             
             let dispersion = pearsonChi2 / (n - 2);
-            if (dispersion < 1) dispersion = 1; // Quasi-Poisson constraint
+            if (dispersion < 1) dispersion = 1;
 
             let meanXW = sumWX / sumW, sumDev = 0;
             for (let i = 0; i < n; i++) {
@@ -1089,13 +1079,12 @@
             
             let seBeta1 = Math.sqrt(dispersion / sumDev);
             let tStat = beta1 / seBeta1;
-            let isSig = Math.abs(tStat) > 1.96; // 95% CI (P-value < 0.05)
+            let isSig = Math.abs(tStat) > 1.96;
             
             let irr10 = Math.exp(beta1 * 10);
             return { irr10, percent: (irr10 - 1) * 100, isSignificant: isSig, beta1 };
         }
 
-        // ฟังก์ชันวาดกราฟและเตรียมข้อมูลหลัก
         function updateChartData() {
             if(filteredData.length === 0) return;
             document.getElementById('activeFilterLabel').innerText = `แสดงผล: [${diseaseNames[currentDisease]}] × [${popNames[currentPop]}] | ช่วงเวลา: ${currentRangeLabel}`;
@@ -1103,12 +1092,11 @@
             let lagDays = parseInt(document.getElementById('lagSelect').value);
             let excludeWeekend = document.getElementById('excludeWeekend').checked;
 
-            // สร้าง Dict ค่าฝุ่นทุกวันจาก RawData (เพื่อดึงข้ามเดือนได้)
             let pmDict = {};
             rawData.forEach(r => pmDict[r.timestamp] = r.PM25);
 
             let xArr = [], yArr = [];
-            let grouped = {}; // สำหรับวาดกราฟ
+            let grouped = {};
             const daysDiff = Math.ceil((filteredData[filteredData.length-1].timestamp - filteredData[0].timestamp) / (1000 * 3600 * 24));
             let mode = daysDiff > 365 ? 'month' : (daysDiff > 31 ? 'week' : 'day');
             const monthNames = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
@@ -1116,10 +1104,8 @@
             filteredData.forEach(row => {
                 let d = new Date(row.timestamp);
                 
-                // กรองวันหยุด
                 if (excludeWeekend && (d.getDay() === 0 || d.getDay() === 6)) return;
 
-                // จับคู่ Lag PM2.5
                 let targetTime = row.timestamp - (lagDays * 24 * 60 * 60 * 1000);
                 let lagPM = pmDict[targetTime];
                 let pCount = currentDisease === 'all' 
@@ -1131,7 +1117,6 @@
                     yArr.push(pCount);
                 }
 
-                // ข้อมูลสำหรับกราฟ
                 let key = mode === 'month' ? `${monthNames[d.getMonth()]} ${d.getFullYear() + 543}` :
                           mode === 'week' ? `สัปดาห์ที่ ${Math.floor((row.timestamp - filteredData[0].timestamp)/(86400000*7))+1} (${monthNames[d.getMonth()]})` :
                           row.Date;
@@ -1142,7 +1127,6 @@
                 grouped[key].patSum += pCount;
             });
 
-            // วิเคราะห์ผล Quasi-Poisson
             let stats = quasiPoissonIRLS(xArr, yArr);
             let irrText = "ข้อมูลไม่เพียงพอต่อการวิเคราะห์สถิติ";
             let badgeClass = "risk-low", badgeIcon = "fa-circle-check", riskLabel = "ไม่มีข้อมูล";
@@ -1166,7 +1150,6 @@
             document.getElementById('insightBadge').innerHTML = `<i class="fa-solid ${badgeIcon}"></i> ${riskLabel}`;
             document.getElementById('insightText').innerText = irrText;
 
-            // วาดกราฟ
             let labels = Object.keys(grouped);
             let pmData = labels.map(k => (grouped[k].pmSum / grouped[k].pmCount).toFixed(1));
             let patientData = labels.map(k => grouped[k].patSum);
@@ -1200,21 +1183,20 @@
             ];
             pmPatientChart.update();
         }
-        // ฟังก์ชันตรวจสอบรหัสผ่าน
+
         function checkPassword() {
             const pass = document.getElementById('passInput').value;
-            const correctPass = "0000"; // เปลี่ยนรหัสผ่านตรงนี้
+            const correctPass = "0000";
 
             if (pass === correctPass) {
                 document.getElementById('loginOverlay').style.display = 'none';
-                loadDataFromAPI(); // <--- เรียกดึงข้อมูลตรงนี้
+                loadDataFromAPI();
             } else {
                 alert("รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่");
                 document.getElementById('passInput').value = '';
             }
         }
 
-        // รองรับการกด Enter ที่ช่องพิมพ์รหัสผ่าน
         document.getElementById('passInput').addEventListener('keypress', function (e) {
             if (e.key === 'Enter') {
                 checkPassword();
