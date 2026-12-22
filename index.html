@@ -336,6 +336,7 @@
             justify-content: space-between;
             gap: 16px;
             flex-wrap: wrap;
+            transition: background 0.25s ease, border-color 0.25s ease;
         }
 
         .insight-left {
@@ -412,6 +413,58 @@
         .risk-low { background: #d1fae5; color: #065f46; }
         .risk-neutral { background: #e2e8f0; color: #334155; }
         .risk-info { background: #dbeafe; color: #1e40af; }
+
+        /* พื้นหลังแจ้งเตือนเมื่อมีนัยสำคัญทางสถิติและผู้ป่วยเพิ่มขึ้น (β₁ > 0, p < 0.05) */
+        .insight-box.is-sig-up {
+            background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+            border-color: #fca5a5;
+        }
+        .insight-box.is-sig-up .insight-icon {
+            background: #dc2626;
+        }
+        .insight-box.is-sig-up .insight-content h4 {
+            color: #991b1b;
+        }
+        .insight-box.is-sig-up .insight-content p {
+            color: #450a0a;
+            font-weight: 500;
+        }
+        .insight-box.is-sig-up .meta-pill {
+            background: rgba(255, 255, 255, 0.9);
+            border-color: #fca5a5;
+            color: #7f1d1d;
+        }
+        /* ปรับความคมชัดของป้ายสถานะบนพื้นหลังแดงอ่อน */
+        .insight-box.is-sig-up .risk-badge.risk-high {
+            background: #dc2626;
+            color: #ffffff;
+        }
+        .insight-box.is-sig-up .risk-badge.risk-med {
+            background: #fef3c7;
+            color: #92400e;
+            border: 1px solid #f59e0b;
+        }
+
+        /* พื้นหลังโทนฟ้าเมื่อมีนัยสำคัญแต่ผู้ป่วยลดลง (β₁ < 0, p < 0.05) เพื่อไม่ให้สับสนว่าเป็นสัญญาณเสี่ยง */
+        .insight-box.is-sig-down {
+            background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+            border-color: #93c5fd;
+        }
+        .insight-box.is-sig-down .insight-icon {
+            background: #1d4ed8;
+        }
+        .insight-box.is-sig-down .insight-content h4 {
+            color: #1e3a8a;
+        }
+        .insight-box.is-sig-down .meta-pill {
+            background: rgba(255, 255, 255, 0.9);
+            border-color: #93c5fd;
+            color: #1e3a8a;
+        }
+        .insight-box.is-sig-down .risk-badge.risk-info {
+            background: #1d4ed8;
+            color: #ffffff;
+        }
 
         .card {
             background: var(--bg-card);
@@ -686,6 +739,14 @@
         table.coef-table tr.highlight-pm {
             background: #f0f9ff;
             font-weight: 600;
+        }
+        table.coef-table tr.highlight-pm.sig-up-row {
+            background: #fef2f2;
+            color: #7f1d1d;
+        }
+        table.coef-table tr.highlight-pm.sig-down-row {
+            background: #eff6ff;
+            color: #1e3a8a;
         }
         .sig-star {
             color: #dc2626;
@@ -2265,7 +2326,9 @@
             tbody.innerHTML = stats.coefTable.map(c => {
                 const sigStar = c.pVal < 0.001 ? '***' : (c.pVal < 0.01 ? '**' : (c.pVal < 0.05 ? '*' : ''));
                 const rrCell = c.rr === null ? '-' : `${c.rr.toFixed(3)} (${c.ciLow.toFixed(3)}–${c.ciHigh.toFixed(3)})`;
-                const rowClass = c.key === 'pm25' ? 'highlight-pm' : '';
+                const rowClass = c.key === 'pm25'
+                    ? (c.pVal < 0.05 ? (c.est > 0 ? 'highlight-pm sig-up-row' : 'highlight-pm sig-down-row') : 'highlight-pm')
+                    : '';
                 return `
                     <tr class="${rowClass}">
                         <td>${c.label}${c.separated ? ' <span style="font-size:10px;color:#b45309;">(0 เคส)</span>' : ''}</td>
@@ -2352,12 +2415,14 @@
             // รัน Multivariate Quasi-Poisson GLM
             const stats = fitMultivariateQuasiPoisson(modelRows, { adjustMonth, adjustTime });
 
+            const insightBox = document.getElementById('insightBox');
             const insightBadge = document.getElementById('insightBadge');
             const insightText = document.getElementById('insightText');
             const insightMeta = document.getElementById('insightMeta');
             const modelTypeBadge = document.getElementById('modelTypeBadge');
 
             if (stats.error) {
+                insightBox.className = 'insight-box';
                 insightBadge.className = 'risk-badge risk-neutral';
                 insightBadge.innerHTML = `<i class="fa-solid fa-circle-info"></i> ไม่สามารถคำนวณได้`;
                 insightText.innerText = stats.error;
@@ -2370,14 +2435,17 @@
 
                 const ciStr = `95% CI: ${stats.ciLow.toFixed(3)}–${stats.ciHigh.toFixed(3)}`;
                 const pStr = `p ${stats.pValue < 0.001 ? '< 0.001' : '= ' + stats.pValue.toFixed(3)}`;
+                let boxClass = 'insight-box';
                 let badgeClass = 'risk-neutral', badgeIcon = 'fa-minus-circle', riskLabel = 'ไม่มีนัยสำคัญ';
 
                 if (stats.isSignificant && stats.beta1 > 0) {
+                    boxClass = 'insight-box is-sig-up';
                     insightText.innerText = `เมื่อ PM2.5 (Lag ${lagDays}) เพิ่มขึ้นทุก 10 µg/m³ ผู้ป่วยเพิ่มขึ้น ${stats.percent.toFixed(1)}% อย่างมีนัยสำคัญ (RR = ${stats.irr10.toFixed(3)}, ${ciStr}, ${pStr})`;
                     badgeClass = stats.irr10 >= 1.10 ? 'risk-high' : 'risk-med';
                     badgeIcon = stats.irr10 >= 1.10 ? 'fa-triangle-exclamation' : 'fa-circle-exclamation';
                     riskLabel = 'มีนัยสำคัญ (เพิ่มขึ้น)';
                 } else if (stats.isSignificant && stats.beta1 < 0) {
+                    boxClass = 'insight-box is-sig-down';
                     insightText.innerText = `เมื่อ PM2.5 (Lag ${lagDays}) เพิ่มขึ้นทุก 10 µg/m³ ผู้ป่วยลดลง ${Math.abs(stats.percent).toFixed(1)}% อย่างมีนัยสำคัญ (RR = ${stats.irr10.toFixed(3)}, ${ciStr}, ${pStr})`;
                     badgeClass = 'risk-info';
                     badgeIcon = 'fa-arrow-trend-down';
@@ -2389,6 +2457,7 @@
                     riskLabel = 'ไม่มีนัยสำคัญ';
                 }
 
+                insightBox.className = boxClass;
                 insightBadge.className = `risk-badge ${badgeClass}`;
                 insightBadge.innerHTML = `<i class="fa-solid ${badgeIcon}"></i> ${riskLabel}`;
 
